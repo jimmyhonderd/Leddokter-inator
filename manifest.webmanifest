@@ -1,0 +1,18 @@
+{
+  "id": "/Leddokter-inator/",
+  "name": "Leddokter-inator",
+  "short_name": "Leddokter",
+  "description": "Repareer de ledwall — puzzelspel van Leddokter met wall-modus voor je externe scherm.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "lang": "nl",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

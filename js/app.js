@@ -1,0 +1,433 @@
+import { YEL, TAU, clamp, mulberry32, FONT_IMPACT } from './util.js';
+import { initAudio, sfx, isMuted, setMuted } from './audio.js';
+import { Wall, EMOJIS, ROUTES, drawMapping, parseTiles, buildTiles, EXAMPLE_FREE } from './wall.js';
+import { Puzzle } from './puzzle.js';
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ldi_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('ldi_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1800); }
+document.addEventListener('pointerdown', () => initAudio(), { capture: true });
+
+const params = new URLSearchParams(location.search);
+const IS_WALL = params.has('wall');
+const CHAN = 'leddokter-inator-wall';
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel(CHAN) : null;
+
+const DEFAULT_CFG = { mode: 'grid', cols: 10, rows: 5, cw: 128, ch: 128, ox: 320, oy: 216, outW: 1920, outH: 1080, route: 'bl-h', list: [], listText: '' };
+const DEFAULT_OPTS = { tempo: 1, ghost: true, ledLook: false, sound: true, content: 'auto' };
+
+let active = null;
+const hooks = {};
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  active = id;
+  if (id === 'home') hooks.home();
+  if (id === 'game') requestAnimationFrame(() => puzzle.resize());
+  if (id === 'wallctl') hooks.ctl();
+}
+function syncSoundBtns() { const t = isMuted() ? '🔇' : '🔊'; ['bSound', 'gSound'].forEach(id => $(id) && ($(id).textContent = t)); }
+
+// =====================================================================
+// WALL-OUTPUT (apart venster op het externe scherm)
+// =====================================================================
+if (IS_WALL) {
+  document.title = 'Leddokter-inator · WALL';
+  const cv = $('wo'), ctx = cv.getContext('2d');
+  const cfg = Object.assign({}, DEFAULT_CFG, store.get('wallcfg', {}));
+  const opts = Object.assign({}, DEFAULT_OPTS, store.get('wallopts', {}));
+  const wall = new Wall({ ghost: opts.ghost, ledLook: opts.ledLook, tempo: opts.tempo || 1, sound: opts.sound });
+  const applyCfg = c => {
+    Object.assign(cfg, c);
+    wall.setConfig(cfg);
+    cv.width = cfg.outW; cv.height = cfg.outH;
+    fit();
+  };
+  const fit = () => {
+    const sw = innerWidth, sh = innerHeight, a = cfg.outW / cfg.outH;
+    let w = sw, h = sw / a; if (h > sh) { h = sh; w = sh * a; }
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  };
+  addEventListener('resize', fit);
+  applyCfg(cfg);
+  wall.setContent(opts.content);
+  const applyOpts = o => { Object.assign(opts, o); wall.o.ghost = opts.ghost; wall.o.ledLook = opts.ledLook; wall.o.tempo = opts.tempo || 1; wall.o.sound = opts.sound; wall.setContent(opts.content); };
+  const handle = m => {
+    if (m.t === 'cfg') { applyCfg(m.cfg); if (m.opts) applyOpts(m.opts); }
+    else if (m.t === 'opts') applyOpts(m.opts);
+    else if (m.t === 'build') wall.build();
+    else if (m.t === 'done') wall.completeNow();
+    else if (m.t === 'reset') wall.reset();
+    else if (m.t === 'fire') wall.fire(m.type, m.idx, m.seed);
+    else if (m.t === 'content') { opts.content = m.mode; wall.setContent(m.mode); }
+  };
+  if (bc) { bc.onmessage = e => handle(e.data); bc.postMessage({ t: 'hello' }); }
+  const hint = $('woHint'), keys = $('woKeys');
+  const goFull = () => { initAudio(); document.documentElement.requestFullscreen?.().catch(() => {}); hint.style.display = 'none'; };
+  hint.addEventListener('click', goFull);
+  const modes = ['auto', 'plasma', 'logo', 'sweep', 'bars', 'mapping', 'black'];
+  addEventListener('keydown', e => {
+    initAudio();
+    const k = e.key.toLowerCase();
+    if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); }
+    else if (k === 'b') wall.build();
+    else if (k === 'r') wall.reset();
+    else if (k === 'd') wall.completeNow();
+    else if (k === 'm') { opts.content = opts.content === 'mapping' ? 'auto' : 'mapping'; wall.setContent(opts.content); }
+    else if (k === 'c') { const i = (modes.indexOf(opts.content) + 1) % modes.length; opts.content = modes[i]; wall.setContent(opts.content); }
+    else if (k === 'h') keys.style.display = keys.style.display === 'none' ? '' : 'none';
+    else if (k >= '1' && k <= '7') wall.fire(EMOJIS[+k - 1].id);
+    else if (k === 'escape') hint.style.display = 'none';
+  });
+  document.addEventListener('fullscreenchange', () => { keys.style.display = document.fullscreenElement ? 'none' : ''; fit(); });
+  // klik op de wall zelf = gooien met poep
+  cv.addEventListener('click', e => {
+    const r = cv.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * cfg.outW, y = (e.clientY - r.top) / r.height * cfg.outH;
+    const c = wall.cabAt(x, y); wall.fire('poep', c ? c.i : -1);
+  });
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 'wallout'));
+  let last = performance.now();
+  const loop = now => {
+    const dt = (now - last) / 1000; last = now;
+    wall.update(dt); wall.draw(ctx);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+// =====================================================================
+// HOOFD-APP (telefoon + laptop)
+// =====================================================================
+let puzzle, homeWall, homeCv, homeCtx, ctlWall, pvCtx;
+let level = store.get('level', 1);
+let maxLevel = store.get('max', 1);
+const WALL_C = 8, WALL_R = 4;
+
+if (!IS_WALL) {
+  // ---------- puzzel
+  puzzle = new Puzzle($('cv'), {
+    on(ev, d) {
+      if (ev === 'change') {
+        $('gLvl').textContent = 'LEVEL ' + puzzle.level;
+        $('gMoves').textContent = puzzle.moves + (puzzle.moves === 1 ? ' ZET' : ' ZETTEN');
+        $('gUndo').disabled = !puzzle.history.length;
+        $('gExtra').disabled = puzzle.extraUsed;
+      }
+      if (ev === 'win') {
+        const earnedBefore = Math.min(WALL_C * WALL_R, level - 1);
+        if (d.level >= level) { level = d.level + 1; store.set('level', level); }
+        maxLevel = Math.max(maxLevel, level); store.set('max', maxLevel);
+        $('wMoves').textContent = d.moves; $('wLvl').textContent = d.level;
+        const earned = Math.min(WALL_C * WALL_R, level - 1);
+        $('wMsg').textContent = earned > earnedBefore
+          ? `Cabinet ${earned} van ${WALL_C * WALL_R} staat klaar voor je ledwall.` + (earned === WALL_C * WALL_R ? ' JE WALL IS COMPLEET!' : '')
+          : 'Je wall is compleet. De dokter blijft repareren.';
+        $('ovWin').classList.add('on');
+      }
+    }
+  });
+  addEventListener('resize', () => { if (active === 'game') puzzle.resize(); if (active === 'home') sizeHome(); if (active === 'wallctl') sizePv(); });
+
+  $('bPlay').onclick = () => { initAudio(); puzzle.start(level); show('game'); };
+  $('gHome').onclick = () => $('ovMenu').classList.add('on');
+  $('pResume').onclick = () => $('ovMenu').classList.remove('on');
+  $('pHome').onclick = () => { $('ovMenu').classList.remove('on'); show('home'); };
+  $('pLevels').onclick = () => { $('ovMenu').classList.remove('on'); openLevels(); };
+  $('gUndo').onclick = () => puzzle.undo();
+  $('gRestart').onclick = () => puzzle.start(puzzle.level);
+  $('gExtra').onclick = () => puzzle.addExtra();
+  $('gHint').onclick = () => puzzle.hint();
+  $('wNext').onclick = () => { $('ovWin').classList.remove('on'); puzzle.start(level); };
+  $('wHome').onclick = () => { $('ovWin').classList.remove('on'); show('home'); };
+  $('bHelp').onclick = () => $('ovHelp').classList.add('on');
+  $('hClose').onclick = () => $('ovHelp').classList.remove('on');
+  $('lvClose').onclick = () => $('ovLevels').classList.remove('on');
+  const toggleSound = () => { initAudio(); setMuted(!isMuted()); syncSoundBtns(); };
+  $('bSound').onclick = toggleSound; $('gSound').onclick = toggleSound;
+  syncSoundBtns();
+  $('bWall').onclick = () => show('wallctl');
+
+  function openLevels() {
+    const g = $('lvGrid'); g.innerHTML = '';
+    const top = Math.max(maxLevel, 1);
+    for (let i = 1; i <= Math.max(top, 10); i++) {
+      const b = document.createElement('button');
+      b.className = 'ib'; b.style.width = '100%'; b.textContent = i;
+      b.style.fontFamily = 'Anton,Impact,sans-serif'; b.style.fontSize = '18px';
+      if (i > top) { b.disabled = true; } else if (i === top) b.style.borderColor = YEL;
+      b.onclick = () => { $('ovLevels').classList.remove('on'); puzzle.start(i); show('game'); };
+      g.appendChild(b);
+    }
+    $('ovLevels').classList.add('on');
+  }
+
+  // ---------- home: mini-ledwall op een podium
+  homeCv = $('stage'); homeCtx = homeCv.getContext('2d');
+  homeWall = new Wall({ mini: true, docStays: true, cabling: false, bg: null, ghost: true });
+  let selEmo = 'poep';
+  const tray = $('homeTray');
+  EMOJIS.forEach(e => {
+    const b = document.createElement('button'); b.className = 'emo' + (e.id === selEmo ? ' sel' : ''); b.textContent = e.ch; b.title = e.label;
+    b.onclick = () => {
+      initAudio();
+      if (selEmo === e.id) { if (!homeWall.fire(e.id)) toast('EERST EEN CABINET VERDIENEN!'); }
+      selEmo = e.id; tray.querySelectorAll('.emo').forEach(x => x.classList.toggle('sel', x === b));
+    };
+    tray.appendChild(b);
+  });
+  homeCv.addEventListener('pointerdown', e => {
+    const r = homeCv.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const c = homeWall.cabAt(x, y);
+    if (!homeWall.fire(selEmo, c && homeWall.isOn(c) ? c.i : -1)) toast('EERST EEN LEVEL HALEN!');
+  });
+
+  function sizeHome() {
+    const dpr = Math.min(devicePixelRatio || 1, 2.5);
+    const W = homeCv.clientWidth, H = homeCv.clientHeight;
+    if (!W || !H) return;
+    homeCv.width = Math.round(W * dpr); homeCv.height = Math.round(H * dpr);
+    homeCv._dpr = dpr;
+    const cw = Math.floor(Math.min(W * (W < 600 ? .9 : .74) / WALL_C, H * .56 / WALL_R));
+    const floor = Math.round(Math.min(H * .8, (H + cw * WALL_R) / 2 + cw * .9));
+    homeWall.setConfig({ mode: 'grid', cols: WALL_C, rows: WALL_R, cw, ch: cw, ox: Math.round((W - cw * WALL_C) / 2), oy: floor - cw * WALL_R, outW: W, outH: H, route: 'bl-h' });
+    homeWall.doc.y = homeWall.floorY;
+    homeStage = null;
+  }
+  let homeStage = null;
+  function enterHome() {
+    $('homeLvl').textContent = level;
+    requestAnimationFrame(() => {
+      sizeHome();
+      const earned = Math.min(WALL_C * WALL_R, level - 1);
+      const shown = Math.min(store.get('shown', 0), earned);
+      homeWall.reset();
+      homeWall.doc.x = homeWall.homeX(); homeWall.doc.facing = -1;
+      const order = homeWall.buildOrder;
+      homeWall.setOn(order.slice(0, shown));
+      if (earned > shown) {
+        homeWall.buildIndices(order.slice(shown, earned));
+        store.set('shown', earned);
+      }
+      if (earned === 0) homeWall.say('SPEEL EEN LEVEL, DAN BOUWEN WE DE WALL!', 2.4);
+      $('wallCount').textContent = `${earned}/${WALL_C * WALL_R}`;
+    });
+  }
+  function drawStageBg(ctx, W, H, w) {
+    if (!homeStage || homeStage.width !== homeCv.width) {
+      homeStage = document.createElement('canvas'); homeStage.width = homeCv.width; homeStage.height = homeCv.height;
+      const s = homeStage.getContext('2d'); s.scale(homeCv._dpr, homeCv._dpr);
+      const cfg = w.cfg;
+      const g = s.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b0b10'); g.addColorStop(1, '#030304');
+      s.fillStyle = g; s.fillRect(0, 0, W, H);
+      // lichtbundels
+      for (let k = 0; k < 5; k++) {
+        const x = W * (.1 + k * .2);
+        const bg = s.createLinearGradient(x, 0, x, H * .85);
+        bg.addColorStop(0, 'rgba(233,180,0,.10)'); bg.addColorStop(1, 'rgba(233,180,0,0)');
+        s.fillStyle = bg; s.beginPath(); s.moveTo(x - 6, 0); s.lineTo(x + 6, 0); s.lineTo(x + W * .08, H * .85); s.lineTo(x - W * .08, H * .85); s.fill();
+      }
+      // truss
+      const ty = cfg.oy - cfg.cw * .55, th = Math.max(10, cfg.cw * .32), tx0 = cfg.ox - cfg.cw * .8, tx1 = cfg.ox + cfg.cols * cfg.cw + cfg.cw * .8;
+      s.strokeStyle = '#8d929c'; s.lineWidth = Math.max(1.5, th * .12);
+      s.beginPath(); s.moveTo(tx0, ty); s.lineTo(tx1, ty); s.moveTo(tx0, ty + th); s.lineTo(tx1, ty + th); s.stroke();
+      s.lineWidth = Math.max(1, th * .07); s.beginPath();
+      for (let x = tx0, k = 0; x < tx1; x += th, k++) { s.moveTo(x, k % 2 ? ty : ty + th); s.lineTo(x + th, k % 2 ? ty + th : ty); }
+      s.stroke();
+      // kettingtakels
+      s.strokeStyle = '#444'; s.lineWidth = Math.max(1, th * .08);
+      for (const fx of [.15, .5, .85]) { const x = cfg.ox + cfg.cols * cfg.cw * fx; s.setLineDash([3, 2]); s.beginPath(); s.moveTo(x, ty + th); s.lineTo(x, cfg.oy); s.stroke(); s.setLineDash([]); s.fillStyle = '#222'; s.fillRect(x - th * .3, ty + th, th * .6, th * .5); }
+      // podiumvloer
+      const fy = w.floorY;
+      const fg = s.createLinearGradient(0, fy, 0, H); fg.addColorStop(0, '#1a1b20'); fg.addColorStop(1, '#070708');
+      s.fillStyle = fg; s.fillRect(0, fy, W, H - fy);
+      s.fillStyle = YEL; s.fillRect(0, fy, W, Math.max(1.5, cfg.cw * .04));
+      s.strokeStyle = 'rgba(255,255,255,.05)'; s.lineWidth = 1;
+      for (let x = 0; x < W; x += cfg.cw * .9) { s.beginPath(); s.moveTo(x, fy); s.lineTo(x + (x - W / 2) * .4, H); s.stroke(); }
+    }
+    ctx.drawImage(homeStage, 0, 0, W, H);
+  }
+  function drawCrowd(ctx, W, H, t) {
+    const rnd = mulberry32(5);
+    const n = Math.ceil(W / 26);
+    for (let i = 0; i < n; i++) {
+      const x = (i + rnd() * .6) * (W / n), s = 10 + rnd() * 9, bob = Math.sin(t * 6 + i) * (rnd() < .5 ? 2 : 0);
+      const y = H - s * .3 + bob;
+      ctx.fillStyle = '#000';
+      ctx.beginPath(); ctx.arc(x, y - s * 1.6, s * .55, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x, y, s, s * 1.1, 0, Math.PI, 0); ctx.fill();
+      if (rnd() < .18) { ctx.fillStyle = '#cfe6ff'; ctx.fillRect(x + s * .5, y - s * 2.4 + bob, s * .35, s * .55); }
+      if (rnd() < .12) { ctx.strokeStyle = '#000'; ctx.lineWidth = s * .3; ctx.beginPath(); ctx.moveTo(x - s * .4, y - s); ctx.lineTo(x - s * .7, y - s * 2.6 - bob); ctx.stroke(); }
+    }
+  }
+
+  // ---------- wall-bediening
+  const cfg = Object.assign({}, DEFAULT_CFG, store.get('wallcfg', {}));
+  const opts = Object.assign({}, DEFAULT_OPTS, store.get('wallopts', {}));
+  const pv = $('pv'); pvCtx = pv.getContext('2d');
+  ctlWall = new Wall({ sound: false, ghost: opts.ghost, ledLook: opts.ledLook, tempo: opts.tempo || 1 });
+  const routeSel = $('mRoute');
+  for (const [k, v] of Object.entries(ROUTES)) { const o = document.createElement('option'); o.value = k; o.textContent = v; routeSel.appendChild(o); }
+  const F = { mCols: 'cols', mRows: 'rows', mCw: 'cw', mCh: 'ch', mOx: 'ox', mOy: 'oy', mOw: 'outW', mOh: 'outH' };
+  const send = m => { if (bc) bc.postMessage(m); };
+  function readForm() {
+    for (const [id, k] of Object.entries(F)) { const v = parseInt($(id).value, 10); if (!isNaN(v)) cfg[k] = clamp(v, +$(id).min || 0, +$(id).max || 99999); }
+    cfg.route = routeSel.value;
+    cfg.mode = $('mMode').value;
+    cfg.listText = $('mList').value; cfg.list = parseTiles(cfg.listText);
+    opts.tempo = +$('sTempo').value / 100; opts.content = $('sContent').value;
+    opts.ghost = $('sGhost').checked; opts.ledLook = $('sLed').checked; opts.sound = $('sSound').checked;
+  }
+  function writeForm() {
+    for (const [id, k] of Object.entries(F)) $(id).value = cfg[k];
+    routeSel.value = cfg.route; $('sTempo').value = Math.round((opts.tempo || 1) * 100); $('sTempoV').textContent = Math.round((opts.tempo || 1) * 100) + '%'; $('sContent').value = opts.content;
+    $('mMode').value = cfg.mode || 'grid'; $('mList').value = cfg.listText || '';
+    $('gridFields').style.display = cfg.mode === 'free' ? 'none' : ''; $('mCenter').style.display = cfg.mode === 'free' ? 'none' : ''; $('freeFields').style.display = cfg.mode === 'free' ? '' : 'none';
+    $('sGhost').checked = opts.ghost; $('sLed').checked = opts.ledLook; $('sSound').checked = opts.sound;
+  }
+  function updateCalc() {
+    const B = buildTiles(cfg), bb = B.bbox;
+    const fits = bb.x >= 0 && bb.y >= 0 && bb.x + bb.w <= cfg.outW && bb.y + bb.h <= cfg.outH;
+    const head = cfg.mode === 'free' ? `<b>${B.tiles.length} tegels</b> · gebied ${bb.w} × ${bb.h} px @ ${bb.x},${bb.y}` : `Wall: <b>${cfg.cols * cfg.cw} × ${cfg.rows * cfg.ch} px</b> · ${cfg.cols * cfg.rows} cabinets · positie ${cfg.ox},${cfg.oy}`;
+    $('mCalc').innerHTML = `${head}<br>Uitgang: ${cfg.outW} × ${cfg.outH}<br>` +
+      (!B.tiles.length ? '<span style="color:#ff5a3a">⚠ Geen geldige tegels gevonden</span>' : fits ? '✔ Past binnen de uitgang' : '<span style="color:#ff5a3a">⚠ Valt (deels) buiten de uitgang</span>') + ` · tempo ${Math.round((opts.tempo || 1) * 100)}%`;
+  }
+  function applyCtl(rebuildPreview) {
+    readForm();
+    store.set('wallcfg', cfg); store.set('wallopts', opts);
+    const wasShow = ctlWall.phase === 'show';
+    ctlWall.setConfig(cfg);
+    ctlWall.o.ghost = opts.ghost; ctlWall.o.ledLook = opts.ledLook; ctlWall.o.tempo = opts.tempo || 1;
+    ctlWall.setContent(opts.content);
+    if (rebuildPreview && wasShow) ctlWall.completeNow();
+    sizePv(); updateCalc();
+    send({ t: 'cfg', cfg: { ...cfg }, opts: { ...opts } });
+  }
+  document.querySelectorAll('#wallctl input, #wallctl select').forEach(el => el.addEventListener('change', () => { applyCtl(true); writeForm(); }));
+  $('sTempo').addEventListener('input', () => { $('sTempoV').textContent = $('sTempo').value + '%'; });
+  $('mApply').onclick = () => { applyCtl(true); writeForm(); toast(cfg.list.length + ' TEGELS INGELEZEN'); };
+  $('mExample').onclick = () => { $('mList').value = EXAMPLE_FREE; $('mOw').value = 3840; $('mOh').value = 2160; applyCtl(true); writeForm(); toast('NIGHTFLIGHT 4K GELADEN'); };
+  $('mCenter').onclick = () => { readForm(); cfg.ox = Math.max(0, Math.round((cfg.outW - cfg.cols * cfg.cw) / 2)); cfg.oy = Math.max(0, Math.round((cfg.outH - cfg.rows * cfg.ch) / 2)); writeForm(); applyCtl(true); };
+  $('mScreen').onclick = async () => {
+    let w = Math.round(screen.width * devicePixelRatio), h = Math.round(screen.height * devicePixelRatio);
+    try {
+      if ('getScreenDetails' in window) {
+        const sd = await window.getScreenDetails();
+        const ext = sd.screens.find(s => s !== sd.currentScreen) || sd.currentScreen;
+        w = Math.round(ext.width * (ext.devicePixelRatio || 1)); h = Math.round(ext.height * (ext.devicePixelRatio || 1));
+        toast(`${ext.label || 'SCHERM'}: ${w}×${h}`);
+      }
+    } catch (e) {}
+    $('mOw').value = w; $('mOh').value = h; applyCtl(true);
+  };
+  $('mPng').onclick = () => {
+    readForm();
+    const c = document.createElement('canvas'); c.width = cfg.outW; c.height = cfg.outH;
+    const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+    drawMapping(x, cfg, 0, 0);
+    // resolutielabel rechtsonder
+    const lab = `${cfg.outW} x ${cfg.outH}`, fs = Math.max(18, Math.round(cfg.outH * .028));
+    x.font = `${fs}px ${FONT_IMPACT}`; x.textAlign = 'right'; x.textBaseline = 'bottom';
+    const lw = x.measureText(lab).width + fs * .6;
+    x.fillStyle = '#000'; x.fillRect(cfg.outW - lw - fs * .3, cfg.outH - fs * 1.5, lw, fs * 1.3);
+    x.fillStyle = '#fff'; x.fillText(lab, cfg.outW - fs * .6, cfg.outH - fs * .35);
+    c.toBlob(b => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+      a.download = cfg.mode === 'free' ? `leddokter-mapping_vrij_${cfg.list.length}tegels_${cfg.outW}x${cfg.outH}.png` : `leddokter-mapping_${cfg.cols}x${cfg.rows}_${cfg.cw}x${cfg.ch}_${cfg.outW}x${cfg.outH}.png`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, 'image/png');
+    toast('MAPPING PNG OPGESLAGEN');
+  };
+  let wallWin = null;
+  $('wOpen').onclick = async () => {
+    initAudio();
+    let feat = 'popup,width=1280,height=720';
+    try {
+      if ('getScreenDetails' in window) {
+        const sd = await window.getScreenDetails();
+        const ext = sd.screens.find(s => s !== sd.currentScreen);
+        if (ext) feat = `popup,left=${ext.availLeft},top=${ext.availTop},width=${ext.availWidth},height=${ext.availHeight}`;
+      }
+    } catch (e) {}
+    wallWin = window.open(location.pathname + '?wall=1', 'ldi_wall', feat);
+    if (!wallWin) toast('POP-UP GEBLOKKEERD — STA POP-UPS TOE');
+  };
+  const cmd = m => {
+    if (m.t === 'build') ctlWall.build();
+    else if (m.t === 'done') ctlWall.completeNow();
+    else if (m.t === 'reset') ctlWall.reset();
+    else if (m.t === 'fire') ctlWall.fire(m.type, m.idx, m.seed);
+    send(m);
+  };
+  $('wBuild').onclick = () => { initAudio(); cmd({ t: 'build' }); };
+  $('wDone').onclick = () => cmd({ t: 'done' });
+  $('wReset').onclick = () => cmd({ t: 'reset' });
+  let ctlEmo = 'poep';
+  const wtray = $('wcTray');
+  EMOJIS.forEach((e, i) => {
+    const b = document.createElement('button'); b.className = 'emo' + (e.id === ctlEmo ? ' sel' : ''); b.textContent = e.ch; b.title = `${e.label} (${i + 1})`;
+    b.onclick = () => {
+      if (ctlEmo === e.id) cmd({ t: 'fire', type: e.id, idx: -1, seed: Math.floor(Math.random() * 1e9) });
+      ctlEmo = e.id; wtray.querySelectorAll('.emo').forEach(x => x.classList.toggle('sel', x === b));
+    };
+    wtray.appendChild(b);
+  });
+  pv.addEventListener('pointerdown', e => {
+    const r = pv.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * cfg.outW, y = (e.clientY - r.top) / r.height * cfg.outH;
+    const c = ctlWall.cabAt(x, y);
+    cmd({ t: 'fire', type: ctlEmo, idx: c ? c.i : -1, seed: Math.floor(Math.random() * 1e9) });
+  });
+  if (bc) bc.onmessage = e => {
+    if (e.data.t === 'hello') {
+      send({ t: 'cfg', cfg: { ...cfg }, opts: { ...opts } });
+      if (ctlWall.phase === 'show') send({ t: 'done' });
+    }
+  };
+  function sizePv() {
+    const w = pv.clientWidth || 800;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    pv.width = Math.round(w * dpr); pv.height = Math.round(w * dpr * cfg.outH / cfg.outW);
+    pv.style.height = (w * cfg.outH / cfg.outW) + 'px';
+  }
+  function enterCtl() {
+    writeForm();
+    requestAnimationFrame(() => { applyCtl(false); });
+  }
+  $('wcBack').onclick = () => show('home');
+  hooks.home = enterHome; hooks.ctl = enterCtl;
+  writeForm(); ctlWall.setConfig(cfg); ctlWall.setContent(opts.content);
+
+  // ---------- hoofdloop
+  let last = performance.now();
+  const loop = now => {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (active === 'game') { puzzle.update(dt); puzzle.draw(); }
+    else if (active === 'home' && homeCv.width) {
+      const dpr = homeCv._dpr || 1, W = homeCv.width / dpr, H = homeCv.height / dpr;
+      homeWall.update(dt);
+      homeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawStageBg(homeCtx, W, H, homeWall);
+      homeWall.draw(homeCtx);
+      drawCrowd(homeCtx, W, H, homeWall.time);
+    } else if (active === 'wallctl') {
+      ctlWall.update(dt);
+      const s = pv.width / cfg.outW;
+      pvCtx.setTransform(s, 0, 0, s, 0, 0);
+      ctlWall.draw(pvCtx);
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  show(params.has('ctl') ? 'wallctl' : 'home');
+  if (!store.get('seenHelp', false)) { $('ovHelp').classList.add('on'); store.set('seenHelp', true); }
+}
+
+// service worker (offline + installeerbaar)
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

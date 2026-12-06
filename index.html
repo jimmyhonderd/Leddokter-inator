@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Leddokter-inator</title>
+<meta name="theme-color" content="#050505">
+<meta name="description" content="Leddokter-inator — repareer de ledwall. Puzzelspel + wall-modus voor je externe scherm.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--y:#E9B400;--bg:#050505;--ink:#121216;--line:#26272d;--card:#0e0f12}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:#eee;font-family:'Barlow Condensed',Bahnschrift,'Arial Narrow',sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button{font-family:inherit;cursor:pointer}
+.screen{position:fixed;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+.wordmark{font-family:Anton,Impact,sans-serif;letter-spacing:.02em;color:var(--y);line-height:1}
+.wordmark small{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:600;color:#9a9ba2;letter-spacing:.32em;font-size:.26em;margin-top:.35em}
+/* ---- home */
+#home{align-items:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+#home header{text-align:center;margin-top:4px}
+#home h1{font-size:clamp(34px,9vw,64px);margin:0}
+#stageWrap{position:relative;flex:1;width:100%;max-width:1000px;min-height:180px;max-height:min(80vw,560px);margin:10px 0 6px}
+#home{justify-content:center}
+@media (max-width:420px){.tray{gap:5px}.tray .emo{width:44px;height:44px;font-size:24px}}
+#stage{position:absolute;inset:0;width:100%;height:100%;border-radius:14px}
+#wallInfo{position:absolute;left:12px;top:10px;font-size:14px;color:#aaa;letter-spacing:.06em;pointer-events:none}
+#wallInfo b{color:var(--y);font-family:Anton,Impact,sans-serif;font-weight:400;font-size:18px;letter-spacing:.03em}
+.tray{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0 10px}
+.emo{width:48px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-size:26px;display:grid;place-items:center;transition:transform .1s}
+.emo.sel{border-color:var(--y);box-shadow:0 0 0 2px rgba(233,180,0,.25) inset}
+.emo:active{transform:scale(.9)}
+.trayhint{font-size:13px;color:#777;text-align:center;margin-top:-4px;margin-bottom:8px;letter-spacing:.04em}
+.menu{display:flex;flex-direction:column;gap:8px;width:100%;max-width:420px}
+.btn{height:56px;border-radius:14px;border:0;background:var(--y);color:#111;font-family:Anton,Impact,sans-serif;font-size:24px;letter-spacing:.04em;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 6px 0 #8f6f00,0 10px 22px rgba(233,180,0,.18)}
+.btn:active{transform:translateY(3px);box-shadow:0 3px 0 #8f6f00}
+.btn.ghost{background:var(--card);color:#ddd;border:1.5px solid var(--line);box-shadow:none;font-size:20px;height:48px}
+.btn.ghost:active{transform:scale(.98)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.foot{margin-top:10px;font-size:12px;color:#555;letter-spacing:.12em;text-align:center}
+.foot a{color:#777}
+/* ---- game */
+#game .hud{display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 10px 6px}
+.ib{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:#ddd;font-size:20px;display:grid;place-items:center}
+.ib:active{transform:scale(.92)}
+.ib:disabled{opacity:.3}
+.lvl{flex:1;text-align:center}
+.lvl .n{font-family:Anton,Impact,sans-serif;font-size:26px;color:var(--y);letter-spacing:.04em;line-height:1}
+.lvl .m{font-size:13px;color:#888;letter-spacing:.14em}
+#cv{flex:1;width:100%;min-height:0;touch-action:manipulation}
+#game .bar{display:flex;gap:8px;justify-content:center;padding:6px 10px max(10px,env(safe-area-inset-bottom))}
+#game .bar .ib{width:auto;flex:1 1 0;max-width:150px;padding:0 6px;font-size:16px;gap:5px;display:flex;align-items:center;justify-content:center;letter-spacing:.04em;font-weight:600;white-space:nowrap}
+@media (max-width:420px){#game .bar .ib{font-size:14px}#game .bar .ib .lbl-long{display:none}}
+/* ---- overlay */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:20;backdrop-filter:blur(3px)}
+.ov.on{display:flex}
+.card{background:#0c0d10;border:1.5px solid var(--line);border-radius:20px;padding:22px 22px 18px;width:min(92vw,400px);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.card h2{font-family:Anton,Impact,sans-serif;color:var(--y);font-size:42px;margin:0;letter-spacing:.03em;font-weight:400}
+.card p{color:#bbb;font-size:18px;margin:8px 0 16px;line-height:1.3}
+.card .stat{display:flex;justify-content:center;gap:22px;margin:8px 0 14px}
+.card .stat div{font-size:13px;color:#888;letter-spacing:.12em}
+.card .stat b{display:block;font-family:Anton,Impact,sans-serif;color:#fff;font-size:28px;font-weight:400;letter-spacing:.02em}
+.help li{margin:6px 0;color:#ccc;font-size:17px;text-align:left}
+/* ---- wall-control */
+#wallctl{overflow:auto;padding:14px}
+.wc{display:grid;grid-template-columns:330px 1fr;gap:14px;max-width:1500px;margin:0 auto;width:100%}
+@media (max-width:900px){.wc{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px}
+.panel h3{margin:0 0 10px;font-family:Anton,Impact,sans-serif;font-weight:400;color:var(--y);letter-spacing:.06em;font-size:20px}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.f label{display:flex;flex-direction:column;font-size:13px;color:#999;letter-spacing:.08em;gap:3px}
+.f input,.f select{background:#060607;border:1.5px solid var(--line);border-radius:9px;color:#fff;font-family:inherit;font-size:17px;padding:7px 8px;width:100%}
+.f .full{grid-column:1/-1}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;color:#ccc;margin:6px 0}
+.chk input{accent-color:var(--y);width:18px;height:18px}
+.calc{font-size:14px;color:#aaa;background:#060607;border-radius:9px;padding:8px 10px;margin-bottom:10px;line-height:1.45}
+.calc b{color:var(--y)}
+.pbtns{display:flex;flex-wrap:wrap;gap:6px}
+.pbtns button{flex:1 1 auto;min-width:120px;height:42px;border-radius:10px;border:1.5px solid var(--line);background:#15161a;color:#eee;font-size:16px;font-weight:600;letter-spacing:.04em}
+.pbtns button.y{background:var(--y);color:#111;border-color:var(--y);font-family:Anton,Impact,sans-serif;font-weight:400;font-size:18px}
+.pbtns button:active{transform:scale(.97)}
+#pv{width:100%;background:#000;border-radius:10px;display:block;border:1.5px solid var(--line);cursor:crosshair}
+.emorow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.emorow .emo{width:60px;height:60px;font-size:32px}
+.small{font-size:13px;color:#777;letter-spacing:.04em;margin-top:8px;line-height:1.4}
+/* ---- wall-output */
+#wallout{background:#000}
+#wo{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;image-rendering:pixelated}
+#woHint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:rgba(0,0,0,.6);cursor:pointer;text-align:center}
+#woHint .wordmark{font-size:56px}
+#woHint p{font-size:22px;color:#ccc;margin:0;letter-spacing:.05em}
+#woKeys{position:absolute;left:10px;bottom:8px;font-size:14px;color:rgba(255,255,255,.45);letter-spacing:.06em;pointer-events:none}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:#111;font-family:Anton,Impact,sans-serif;padding:8px 16px;border-radius:10px;font-size:18px;letter-spacing:.04em;z-index:40;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- STARTSCHERM -->
+<section id="home" class="screen">
+  <header><h1 class="wordmark">LEDDOKTER-INATOR<small>REPAREER DE LEDWALL</small></h1></header>
+  <div id="stageWrap"><canvas id="stage"></canvas><div id="wallInfo">JOUW LEDWALL <b id="wallCount">0/32</b></div></div>
+  <div class="tray" id="homeTray"></div>
+  <div class="trayhint">Kies een projectiel en tik op je wall. De dokter lost het wel op.</div>
+  <div class="menu">
+    <button class="btn" id="bPlay">SPELEN · LEVEL <span id="homeLvl">1</span></button>
+    <div class="row">
+      <button class="btn ghost" id="bWall">WALL-MODUS</button>
+      <button class="btn ghost" id="bHelp">UITLEG</button>
+      <button class="btn ghost" id="bSound" style="flex:0 0 56px">🔊</button>
+    </div>
+  </div>
+  <div class="foot">EEN PRODUCTIE VAN <a href="https://leddokter.nl" target="_blank" rel="noopener">LEDDOKTER</a> · LEDJOCKEY</div>
+</section>
+
+<!-- PUZZEL -->
+<section id="game" class="screen">
+  <div class="hud">
+    <button class="ib" id="gHome" aria-label="Menu">☰</button>
+    <div class="lvl"><div class="n" id="gLvl">LEVEL 1</div><div class="m" id="gMoves">0 ZETTEN</div></div>
+    <button class="ib" id="gSound" aria-label="Geluid">🔊</button>
+  </div>
+  <canvas id="cv"></canvas>
+  <div class="bar">
+    <button class="ib" id="gUndo">↶ TERUG</button>
+    <button class="ib" id="gRestart">⟲ OPNIEUW</button>
+    <button class="ib" id="gExtra">＋ <span>CAB</span><span class="lbl-long">INET</span></button>
+    <button class="ib" id="gHint">💡 TIP</button>
+  </div>
+</section>
+
+<!-- WALL-BEDIENING -->
+<section id="wallctl" class="screen">
+  <div style="display:flex;align-items:center;gap:12px;max-width:1500px;margin:0 auto 12px;width:100%">
+    <button class="ib" id="wcBack">←</button>
+    <div class="wordmark" style="font-size:30px">WALL-MODUS<small style="font-size:.4em;display:inline;margin-left:10px">BEDIENING</small></div>
+  </div>
+  <div class="wc">
+    <div class="panel">
+      <h3>MAPPING</h3>
+      <div class="f"><label class="full">SOORT<select id="mMode"><option value="grid">Raster (gelijke cabinets)</option><option value="free">Vrije tegels (eigen lijst)</option></select></label></div>
+      <div id="freeFields" style="display:none">
+        <div class="f"><label class="full">TEGELS — per regel: naam, x, y, breedte, hoogte<textarea id="mList" rows="9" spellcheck="false" style="background:#060607;border:1.5px solid var(--line);border-radius:9px;color:#fff;font-family:ui-monospace,Consolas,monospace;font-size:13px;padding:8px;width:100%;resize:vertical"></textarea></label></div>
+        <div class="pbtns" style="margin-bottom:10px"><button id="mExample">VOORBEELD: NIGHTFLIGHT 4K</button><button id="mApply" class="y">TOEPASSEN</button></div>
+      </div>
+      <div class="f" id="gridFields">
+        <label>CABINETS BREED<input type="number" id="mCols" min="1" max="64" value="10"></label>
+        <label>CABINETS HOOG<input type="number" id="mRows" min="1" max="40" value="5"></label>
+        <label>PIXELS / CABINET B<input type="number" id="mCw" min="8" max="1024" value="128"></label>
+        <label>PIXELS / CABINET H<input type="number" id="mCh" min="8" max="1024" value="128"></label>
+        <label>OFFSET X<input type="number" id="mOx" min="0" max="8000" value="320"></label>
+        <label>OFFSET Y<input type="number" id="mOy" min="0" max="8000" value="216"></label>
+        <label class="full">DATAROUTE<select id="mRoute"></select></label>
+      </div>
+      <div class="f">
+        <label>UITGANG B<input type="number" id="mOw" min="64" max="8192" value="1920"></label>
+        <label>UITGANG H<input type="number" id="mOh" min="64" max="8192" value="1080"></label>
+      </div>
+      <div class="pbtns" style="margin-bottom:10px">
+        <button id="mCenter">CENTREREN</button>
+        <button id="mScreen">NEEM SCHERM-RESOLUTIE</button>
+      </div>
+      <div class="calc" id="mCalc"></div>
+      <div class="pbtns"><button class="y" id="mPng">⬇ MAPPING PNG</button></div>
+      <div class="small">De PNG heeft exact de uitgangsresolutie: elke tegel met naam (bij een raster het nummer in datavolgorde) en <i>x, y // b x h</i>. Zet hem als testbeeld in je processor of Resolume en lijn je mapping uit.</div>
+      <h3 style="margin-top:18px">SHOW</h3>
+      <div class="f">
+        <label class="full">TEMPO <span id="sTempoV" style="color:#E9B400">100%</span><input type="range" id="sTempo" min="50" max="300" step="10" value="100"></label>
+        <label class="full">CONTENT<select id="sContent">
+          <option value="auto">Automatisch wisselen</option><option value="plasma">Plasma</option><option value="logo">Leddokter logo</option>
+          <option value="sweep">Gele sweep</option><option value="bars">Kleurbalken</option><option value="mapping">Testpatroon / mapping</option><option value="black">Zwart</option>
+        </select></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="sGhost" checked> Lege plekken tonen (spookraster)</label>
+      <label class="chk"><input type="checkbox" id="sLed"> LED-look (ledjesraster voor gewone monitor)</label>
+      <label class="chk"><input type="checkbox" id="sSound" checked> Geluid op het wall-venster</label>
+    </div>
+    <div class="panel">
+      <h3>WALL</h3>
+      <div class="pbtns" style="margin-bottom:10px">
+        <button class="y" id="wOpen">🖥 OPEN WALL-VENSTER</button>
+        <button class="y" id="wBuild">▶ BOUWEN!</button>
+        <button id="wDone">DIRECT KLAAR</button>
+        <button id="wReset">RESET</button>
+      </div>
+      <canvas id="pv"></canvas>
+      <div class="emorow" id="wcTray"></div>
+      <div class="small">Kies een projectiel en klik op een cabinet in de preview om te gooien, of klik nog eens op het projectiel om een willekeurig cabinet te raken. In het wall-venster: <b>F</b> fullscreen · <b>B</b> bouwen · <b>1–7</b> gooien · <b>M</b> testpatroon · <b>C</b> content · <b>R</b> reset · <b>H</b> hulp verbergen.</div>
+    </div>
+  </div>
+</section>
+
+<!-- WALL-OUTPUT (extern scherm) -->
+<section id="wallout" class="screen">
+  <canvas id="wo"></canvas>
+  <div id="woKeys">F fullscreen · B bouwen · 1–7 gooien · M testpatroon · C content · R reset · H verbergen</div>
+  <div id="woHint"><div class="wordmark">LEDDOKTER-INATOR</div><p>KLIK HIER OF DRUK <b style="color:#E9B400">F</b> VOOR FULLSCREEN</p><p style="font-size:16px;color:#888">Sleep dit venster eerst naar je externe scherm als het daar nog niet staat</p></div>
+</section>
+
+<!-- OVERLAYS -->
+<div class="ov" id="ovWin"><div class="card">
+  <h2>GEREPAREERD!</h2>
+  <div class="stat"><div>ZETTEN<b id="wMoves">0</b></div><div>LEVEL<b id="wLvl">1</b></div></div>
+  <p id="wMsg">Cabinet toegevoegd aan je ledwall.</p>
+  <div class="menu" style="margin:0 auto"><button class="btn" id="wNext">VOLGENDE LEVEL</button><button class="btn ghost" id="wHome">NAAR JE LEDWALL</button></div>
+</div></div>
+
+<div class="ov" id="ovHelp"><div class="card">
+  <h2>UITLEG</h2>
+  <ul class="help">
+    <li>Elk cabinet zit vol losse LED-modules in de verkeerde kleur.</li>
+    <li>Tik een cabinet om de bovenste module(s) op te pakken, tik een ander cabinet om ze erop te zetten.</li>
+    <li>Het mag alleen op dezelfde kleur, of in een leeg cabinet.</li>
+    <li>Elk cabinet één kleur = gerepareerd. Elk level bouwt je ledwall verder op.</li>
+    <li><b style="color:#E9B400">?</b> = dode pixels: je ziet pas welke kleur het is als hij bovenop ligt.</li>
+    <li>Op een laptop: <b>Wall-modus</b> bouwt een echte mapping op je externe scherm.</li>
+  </ul>
+  <div class="menu" style="margin:14px auto 0"><button class="btn" id="hClose">BEGREPEN</button></div>
+</div></div>
+
+<div class="ov" id="ovMenu"><div class="card">
+  <h2>PAUZE</h2>
+  <div class="menu" style="margin:10px auto 0">
+    <button class="btn" id="pResume">VERDER</button>
+    <button class="btn ghost" id="pHome">NAAR HET MENU</button>
+    <button class="btn ghost" id="pLevels">LEVEL KIEZEN</button>
+  </div>
+</div></div>
+
+<div class="ov" id="ovLevels"><div class="card">
+  <h2>LEVELS</h2>
+  <div id="lvGrid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-height:50vh;overflow:auto;margin:12px 0"></div>
+  <div class="menu" style="margin:0 auto"><button class="btn ghost" id="lvClose">SLUITEN</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
