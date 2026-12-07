@@ -19,7 +19,7 @@ const CHAN = 'leddokter-inator-wall';
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel(CHAN) : null;
 
 const DEFAULT_CFG = { mode: 'grid', cols: 10, rows: 5, cw: 128, ch: 128, ox: 320, oy: 216, outW: 1920, outH: 1080, route: 'bl-h', list: [], listText: '' };
-const DEFAULT_OPTS = { tempo: 1, ghost: true, ledLook: false, sound: true, content: 'auto' };
+const DEFAULT_OPTS = { tempo: 1, ghost: true, ledLook: false, sound: true, content: 'auto', logo: null };
 
 let active = null;
 const hooks = {};
@@ -54,8 +54,8 @@ if (IS_WALL) {
   };
   addEventListener('resize', fit);
   applyCfg(cfg);
-  wall.setContent(opts.content);
-  const applyOpts = o => { Object.assign(opts, o); wall.o.ghost = opts.ghost; wall.o.ledLook = opts.ledLook; wall.o.tempo = opts.tempo || 1; wall.o.sound = opts.sound; wall.setContent(opts.content); };
+  wall.setContent(opts.content); wall.setLogo(opts.logo || null);
+  const applyOpts = o => { Object.assign(opts, o); wall.o.ghost = opts.ghost; wall.o.ledLook = opts.ledLook; wall.setLogo(opts.logo || null); wall.o.tempo = opts.tempo || 1; wall.o.sound = opts.sound; wall.setContent(opts.content); };
   const handle = m => {
     if (m.t === 'cfg') { applyCfg(m.cfg); if (m.opts) applyOpts(m.opts); }
     else if (m.t === 'opts') applyOpts(m.opts);
@@ -302,7 +302,7 @@ if (!IS_WALL) {
     store.set('wallcfg', cfg); store.set('wallopts', opts);
     const wasShow = ctlWall.phase === 'show';
     ctlWall.setConfig(cfg);
-    ctlWall.o.ghost = opts.ghost; ctlWall.o.ledLook = opts.ledLook; ctlWall.o.tempo = opts.tempo || 1;
+    ctlWall.o.ghost = opts.ghost; ctlWall.o.ledLook = opts.ledLook; ctlWall.o.tempo = opts.tempo || 1; ctlWall.setLogo(opts.logo || null);
     ctlWall.setContent(opts.content);
     if (rebuildPreview && wasShow) ctlWall.completeNow();
     sizePv(); updateCalc();
@@ -359,7 +359,9 @@ if (!IS_WALL) {
     readForm();
     try { await document.fonts.load(`40px Anton`); await document.fonts.load(`600 40px "Barlow Condensed"`); } catch (e) {}
     const c = document.createElement('canvas'); c.width = cfg.outW; c.height = cfg.outH;
-    drawMappingPNG(c.getContext('2d'), cfg);
+    let logoImg = null;
+    if (opts.logo) { logoImg = new Image(); logoImg.src = opts.logo; try { await logoImg.decode(); } catch (e) { logoImg = null; } }
+    drawMappingPNG(c.getContext('2d'), cfg, { logo: logoImg, title: ($('pName') && $('pName').value.trim()) || '' });
     const tiles = buildTiles(cfg).tiles.map(t => ({ name: t.name, x: t.x, y: t.y, w: t.w, h: t.h }));
     const raw = await new Promise(r => c.toBlob(r, 'image/png'));
     const blob = await pngWithMeta(raw, { v: 1, app: 'Leddokter-inator', outW: cfg.outW, outH: cfg.outH, tiles });
@@ -424,6 +426,33 @@ if (!IS_WALL) {
     writeForm();
     requestAnimationFrame(() => { applyCtl(false); });
   }
+  // ---------- eigen logo
+  const showLogo = () => {
+    const box = $('logoBox');
+    if (opts.logo) { box.style.backgroundImage = `url("${opts.logo}")`; box.textContent = ''; box.style.borderStyle = 'solid'; }
+    else { box.style.backgroundImage = ''; box.textContent = 'geen logo'; box.style.borderStyle = 'dashed'; }
+  };
+  $('logoPick').onclick = () => $('logoFile').click();
+  $('logoDel').onclick = () => { opts.logo = null; store.set('wallopts', opts); showLogo(); applyCtl(false); toast('LOGO VERWIJDERD'); };
+  $('logoFile').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const url = URL.createObjectURL(f);
+      const im = new Image(); im.src = url; await im.decode();
+      // verkleinen tot max 1200 px (licht genoeg voor opslag en het wall-venster)
+      let w = im.naturalWidth || 800, h = im.naturalHeight || 400;
+      const k = Math.min(1, 1200 / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      opts.logo = c.toDataURL('image/png');
+      store.set('wallopts', opts); showLogo(); applyCtl(false);
+      toast('LOGO INGESTELD');
+    } catch (err) { toast('LOGO KON NIET WORDEN GELEZEN'); }
+  };
+  showLogo();
+
   // ---------- projecten opslaan / laden
   const projKey = 'projects';
   const getProjects = () => { const p = store.get(projKey, []); return Array.isArray(p) ? p : []; };
@@ -440,7 +469,7 @@ if (!IS_WALL) {
     Object.assign(opts, DEFAULT_OPTS, p.opts || {});
     if (Array.isArray(p.types) && p.types.length) { try { localStorage.setItem('ldi_types', JSON.stringify(p.types)); } catch (e) {} }
     $('pName').value = p.name || '';
-    writeForm(); applyCtl(true); writeForm();
+    writeForm(); applyCtl(true); writeForm(); showLogo();
     store.set('projName', p.name || '');
     toast(`PROJECT "${(p.name || '').toUpperCase()}" GELADEN`);
   };

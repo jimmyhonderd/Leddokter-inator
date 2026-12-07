@@ -242,7 +242,8 @@ function largestEmpty(tiles, W, H) {
 }
 
 // Volledig mapping-testbeeld (voor de PNG): achtergrond, branding, tegels
-export function drawMappingPNG(ctx, cfg) {
+export function drawMappingPNG(ctx, cfg, extra = {}) {
+  const logo = extra.logo && extra.logo.naturalWidth ? extra.logo : null;
   const W = cfg.outW, H = cfg.outH;
   const { tiles } = buildTiles(cfg);
   ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, W, H);
@@ -283,12 +284,22 @@ export function drawMappingPNG(ctx, cfg) {
     ctx.save();
     ctx.fillStyle = 'rgba(12,12,14,.92)'; rrect(ctx, px, py, pw, ph, u * .35); ctx.fill();
     ctx.strokeStyle = 'rgba(233,180,0,.55)'; ctx.lineWidth = Math.max(1, u * .04); ctx.stroke();
-    drawBrandMark(ctx, px + u * .35, py + u * .35, u * 1.6);
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    ctx.fillStyle = YEL; ctx.font = `${u * 1.05}px ${FONT_IMPACT}`;
-    ctx.fillText('LEDDOKTER', px + u * 2.25, py + u * 1.35);
-    ctx.fillStyle = '#ffffff'; ctx.font = `600 ${u * .42}px ${FONT_UI}`;
-    ctx.fillText('MAPPING-TESTBEELD', px + u * 2.28, py + u * 1.88);
+    const sub = extra.title ? `MAPPING-TESTBEELD · ${extra.title.toUpperCase()}` : 'MAPPING-TESTBEELD';
+    if (logo) {
+      // eigen logo, passend in het bovenvak
+      const bw = pw - u * 3.1, bh = u * 1.3, r = Math.min(bw / logo.naturalWidth, bh / logo.naturalHeight);
+      const lw = logo.naturalWidth * r, lh = logo.naturalHeight * r;
+      ctx.drawImage(logo, px + u * .35, py + u * .3 + (bh - lh) / 2, lw, lh);
+      ctx.fillStyle = '#ffffff'; ctx.font = `600 ${u * .36}px ${FONT_UI}`;
+      ctx.fillText(sub, px + u * .37, py + u * 1.95, pw - u * .7);
+    } else {
+      drawBrandMark(ctx, px + u * .35, py + u * .35, u * 1.6);
+      ctx.fillStyle = YEL; ctx.font = `${u * 1.05}px ${FONT_IMPACT}`;
+      ctx.fillText('LEDDOKTER', px + u * 2.25, py + u * 1.35);
+      ctx.fillStyle = '#ffffff'; ctx.font = `600 ${u * .42}px ${FONT_UI}`;
+      ctx.fillText(sub, px + u * 2.28, py + u * 1.88, pw - u * 2.6);
+    }
     ctx.fillStyle = 'rgba(233,180,0,.5)'; ctx.fillRect(px + u * .35, py + u * 2.2, pw - u * .7, Math.max(1, u * .03));
     lines.forEach(([k2, v], i) => {
       const cx = px + u * .35 + (i % 2) * (pw - u * .7) / 2, cy = py + u * 2.75 + Math.floor(i / 2) * u * .78;
@@ -296,24 +307,45 @@ export function drawMappingPNG(ctx, cfg) {
       ctx.fillStyle = '#ffffff'; ctx.font = `600 ${u * .36}px ${FONT_UI}`; ctx.fillText(v, cx, cy + u * .36);
     });
     ctx.fillStyle = 'rgba(233,180,0,.8)'; ctx.font = `600 ${u * .26}px ${FONT_UI}`; ctx.textAlign = 'right';
-    ctx.fillText('spel.leddokter.nl', px + pw - u * .35, py + u * .62);
+    ctx.fillText(logo ? 'gemaakt met leddokter.nl' : 'spel.leddokter.nl', px + pw - u * .35, py + u * .62);
     ctx.restore();
     return true;
   };
   let placed = false;
   if (E && E.w > 240 && E.h > 100) placed = plate(E.x + E.w * .06, E.y + E.h * .1, E.w * .88, E.h * .8);
+  const ws = Math.round(clamp(Math.max(W, H) * .011, 12, 48));   // maat van het watermerk
   if (!placed) {
-    // compact merkje rechtsonder, over de tegels heen
-    const s = Math.round(Math.max(W, H) * .028);
+    // compact merkje rechtsonder (boven het watermerk), over de tegels heen
+    const s = Math.round(Math.max(W, H) * .028), by = H - ws * 2.6;
     ctx.save();
-    ctx.fillStyle = 'rgba(5,5,5,.85)'; rrect(ctx, W - s * 7.6, H - s * 1.9, s * 7.3, s * 1.6, s * .3); ctx.fill();
-    drawBrandMark(ctx, W - s * 7.4, H - s * 1.75, s * 1.3);
-    ctx.fillStyle = YEL; ctx.font = `${s * .8}px ${FONT_IMPACT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.fillText('LEDDOKTER', W - s * 5.9, H - s * 1.15);
-    ctx.fillStyle = '#fff'; ctx.font = `600 ${s * .38}px ${FONT_UI}`; ctx.textAlign = 'right';
-    ctx.fillText(`${W}×${H}`, W - s * .5, H - s * 1.15);
+    ctx.fillStyle = 'rgba(5,5,5,.85)'; rrect(ctx, W - s * 7.6, by - s * 1.9, s * 7.3, s * 1.6, s * .3); ctx.fill();
+    if (logo) {
+      const r = Math.min(s * 4.6 / logo.naturalWidth, s * 1.2 / logo.naturalHeight);
+      ctx.drawImage(logo, W - s * 7.4, by - s * 1.1 - logo.naturalHeight * r / 2, logo.naturalWidth * r, logo.naturalHeight * r);
+    } else {
+      drawBrandMark(ctx, W - s * 7.4, by - s * 1.75, s * 1.3);
+      ctx.fillStyle = YEL; ctx.font = `${s * .8}px ${FONT_IMPACT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      ctx.fillText('LEDDOKTER', W - s * 5.9, by - s * 1.15);
+    }
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${s * .38}px ${FONT_UI}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${W}×${H}`, W - s * .5, by - s * 1.15);
     ctx.restore();
   }
+  drawWatermark(ctx, W, H, ws);
+}
+
+// Altijd aanwezig: klein leddokter.nl-watermerk rechtsonder
+export function drawWatermark(ctx, W, H, s) {
+  ctx.save();
+  ctx.font = `600 ${s}px ${FONT_UI}`;
+  const tw = ctx.measureText('leddokter.nl').width;
+  const bw = tw + s * 2.6, bh = s * 1.7, x = W - bw - s * .6, y = H - bh - s * .6;
+  ctx.fillStyle = 'rgba(5,5,5,.78)'; rrect(ctx, x, y, bw, bh, bh * .3); ctx.fill();
+  ctx.strokeStyle = 'rgba(233,180,0,.45)'; ctx.lineWidth = Math.max(1, s * .06); ctx.stroke();
+  drawBrandMark(ctx, x + s * .35, y + s * .3, s * 1.1);
+  ctx.fillStyle = 'rgba(233,180,0,.95)'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.fillText('leddokter.nl', x + s * 1.75, y + bh / 2 + s * .04);
+  ctx.restore();
 }
 
 // --- PNG-metadata: de tegellijst gaat onzichtbaar mee in het bestand (tEXt-chunk) ---
@@ -474,6 +506,11 @@ export class Wall {
     this.doc.x = this.o.docStays ? this.homeX() : this.offRight();
   }
   setContent(mode) { this.content = mode; this.contentT = 0; }
+  setLogo(url) {
+    if (!url) { this.logoImg = null; this.logoUrl = null; return; }
+    if (url === this.logoUrl) return;
+    this.logoUrl = url; const im = new Image(); im.src = url; this.logoImg = im;
+  }
 
   fire(type, idx = -1, seed = 0) {
     const rnd = seed ? mulberry32(seed) : Math.random;
@@ -914,12 +951,30 @@ export class Wall {
         const pp = ((t * .3 + k * .13) % 1);
         cx.fillStyle = YEL; cx.beginPath(); cx.arc(x0 + (W - x0) * pp, y0, Math.max(1.5, H * .01), 0, TAU); cx.fill();
       }
-      const s = Math.min(W / 6.5, H * .45) * (1 + Math.sin(t * 4) * .03);
-      cx.font = `${s}px ${FONT_IMPACT}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-      const sx = ((t * .4) % 1.4 - .2) * W;
-      const g = cx.createLinearGradient(sx - W * .08, 0, sx + W * .08, 0);
-      g.addColorStop(0, YEL); g.addColorStop(.5, '#fff8d8'); g.addColorStop(1, YEL);
-      cx.fillStyle = g; cx.fillText('LEDDOKTER', W / 2, H / 2);
+      const L = this.logoImg && this.logoImg.complete && this.logoImg.naturalWidth ? this.logoImg : null;
+      if (L) {
+        // eigen logo met lichtsweep
+        const pulse = 1 + Math.sin(t * 4) * .02;
+        const r = Math.min(W * .72 / L.naturalWidth, H * .62 / L.naturalHeight) * pulse;
+        const lw = Math.max(1, Math.round(L.naturalWidth * r)), lh = Math.max(1, Math.round(L.naturalHeight * r));
+        if (!this.lc) { this.lc = document.createElement('canvas'); this.lcx = this.lc.getContext('2d'); }
+        if (this.lc.width !== lw || this.lc.height !== lh) { this.lc.width = lw; this.lc.height = lh; }
+        const lx = this.lcx;
+        lx.globalCompositeOperation = 'source-over'; lx.clearRect(0, 0, lw, lh); lx.drawImage(L, 0, 0, lw, lh);
+        const sx = ((t * .4) % 1.4 - .2) * lw;
+        const g = lx.createLinearGradient(sx - lw * .12, 0, sx + lw * .12, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        lx.globalCompositeOperation = 'source-atop'; lx.fillStyle = g; lx.fillRect(0, 0, lw, lh);
+        cx.drawImage(this.lc, (W - lw) / 2, (H - lh) / 2);
+        drawWatermark(cx, W, H, Math.round(clamp(H * .035, 9, 40)));
+      } else {
+        const s = Math.min(W / 6.5, H * .45) * (1 + Math.sin(t * 4) * .03);
+        cx.font = `${s}px ${FONT_IMPACT}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        const sx = ((t * .4) % 1.4 - .2) * W;
+        const g = cx.createLinearGradient(sx - W * .08, 0, sx + W * .08, 0);
+        g.addColorStop(0, YEL); g.addColorStop(.5, '#fff8d8'); g.addColorStop(1, YEL);
+        cx.fillStyle = g; cx.fillText('LEDDOKTER', W / 2, H / 2);
+      }
     } else {
       cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
     }
