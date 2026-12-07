@@ -70,7 +70,7 @@ function arm(ctx, ax, ay, a, e, l1, l2, o) {
   const ex = ax + Math.sin(a) * l1, ey = ay + Math.cos(a) * l1;
   const a2 = a + e;
   const hx = ex + Math.sin(a2) * l2, hy = ey + Math.cos(a2) * l2;
-  const seg = (x0, y0, x1, y1, w0, w1, col) => {
+  const seg = (x0, y0, x1, y1, w0, w1, col, noStart) => {
     // taps segment als polygoon met ronde uiteinden
     const ang = Math.atan2(y1 - y0, x1 - x0), nx = -Math.sin(ang), ny = Math.cos(ang);
     ctx.fillStyle = col;
@@ -79,15 +79,18 @@ function arm(ctx, ax, ay, a, e, l1, l2, o) {
     ctx.lineTo(x1 + nx * w1 / 2, y1 + ny * w1 / 2);
     ctx.arc(x1, y1, w1 / 2, ang + Math.PI / 2, ang - Math.PI / 2, true);
     ctx.lineTo(x0 - nx * w0 / 2, y0 - ny * w0 / 2);
-    ctx.arc(x0, y0, w0 / 2, ang - Math.PI / 2, ang + Math.PI / 2, true);
+    if (!noStart) ctx.arc(x0, y0, w0 / 2, ang - Math.PI / 2, ang + Math.PI / 2, true);
     ctx.closePath(); ctx.fill();
   };
   const k = 1.5; // dikte omlijning
   // omlijning
-  seg(ax, ay, ex, ey, o.w0 + k * 2, o.w1 + k * 2, INK);
+  // mouw komt naadloos uit de jas: geen ronde kop bij de schouder
+  const ns = !!o.seamless;
+  const sx0 = ns ? ax - Math.sin(a) * 2.5 : ax, sy0 = ns ? ay - Math.cos(a) * 2.5 : ay;
+  seg(sx0, sy0, ex, ey, o.w0 + k * 2, o.w1 + k * 2, INK, ns);
   seg(ex, ey, hx, hy, o.w1 + k * 2, o.w2 + k * 2, INK);
   // stof
-  seg(ax, ay, ex, ey, o.w0, o.w1, o.col);
+  seg(sx0, sy0, ex, ey, o.w0, o.w1, o.col, ns);
   seg(ex, ey, hx, hy, o.w1, o.w2, o.col2 || o.col);
   // schaduwkant + lichtkant
   if (o.shade) {
@@ -387,13 +390,13 @@ export function drawDoc(ctx, s) {
   // ---- nabije arm (links, vóór het lijf)
   let hf;
   if (crew) {
-    hf = arm(ctx, SFX, SFY, aF, eF, LA, LB, { w0: 6, w1: 5, w2: 4.1, col: '#1b1b20', col2: '#e2a983', light: '#ffe4cc' });
+    hf = arm(ctx, SFX, SFY, aF, eF, LA, LB, { w0: 6, w1: 5, w2: 4.1, col: '#1b1b20', col2: '#e2a983', light: '#ffe4cc', seamless: true });
     // korte mouw
     ctx.fillStyle = '#1b1b20'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
     const mx = SFX + Math.sin(aF) * LA * .55, my = SFY + Math.cos(aF) * LA * .55;
     ctx.beginPath(); ctx.arc(mx, my, 3.9, 0, TAU); ctx.fill();
   } else {
-    hf = arm(ctx, SFX, SFY, aF, eF, LA, LB, { w0: 7.6, w1: 6.2, w2: 5.3, col: '#e9eaee', light: '#ffffff', shade: '#9ea3ad' });
+    hf = arm(ctx, SFX, SFY, aF, eF, LA, LB, { w0: 7.6, w1: 6.2, w2: 5.3, col: '#e9eaee', light: '#ffffff', shade: '#9ea3ad', seamless: true });
     // manchet
     const cx = hf[3] + (hf[0] - hf[3]) * .84, cy = hf[4] + (hf[1] - hf[4]) * .84;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(-hf[2]);
@@ -401,11 +404,6 @@ export function drawDoc(ctx, s) {
     ctx.beginPath(); ctx.rect(-3, -1.1, 6, 2.2); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
-  // schoudernaad: binnenkant van de mouwkop wegwerken, buitencontour laten staan
-  ctx.fillStyle = crew ? '#1b1b20' : '#eceef1';
-  ctx.beginPath(); ctx.arc(SFX, SFY + .6, crew ? 2.6 : 3.3, 0, TAU); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.arc(SFX + .2, SFY + .8, crew ? 4.4 : 5.1, Math.PI * .98, Math.PI * 1.62); ctx.stroke();
   if (s.tool) drawTool(ctx, s.tool, hf[0], hf[1], hf[2], t);
   hand(ctx, hf[0], hf[1], hf[2], f, s.pose === 'thumb');
   ctx.restore();
