@@ -413,7 +413,22 @@ export function drawDoc(ctx, s) {
 }
 
 // Tekstwolk. Boos = gele explosie, normaal = witte wolk.
-export function drawBubble(ctx, x, y, text, size, angry, alpha = 1, scale = 1, bounds = null) {
+// Afmetingen van een tekstwolk, inclusief de punten van de boze explosie / het staartje.
+export function bubbleBox(ctx, text, size, angry) {
+  ctx.save(); ctx.font = `${size}px ${FONT_IMPACT}`;
+  const maxW = size * 11, words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  const tw = Math.max(...lines.map(l => ctx.measureText(l).width));
+  ctx.restore();
+  const lh = size * 1.12, pad = size * (angry ? .9 : .6);
+  const bw = tw + pad * 2, bh = lines.length * lh + pad * 1.4;
+  const ew = angry ? (bw * 1.08 + size * .6) * 1.22 : bw + 4;
+  const eh = angry ? (bh * 1.1 + size * .7) * 1.22 : bh + size * .75 + 4;
+  return { bw, bh, ew, eh };
+}
+
+export function drawBubble(ctx, x, y, text, size, angry, alpha = 1, scale = 1, bounds = null, strict = false) {
   ctx.save();
   ctx.font = `${size}px ${FONT_IMPACT}`;
   const maxW = size * 11;
@@ -429,7 +444,16 @@ export function drawBubble(ctx, x, y, text, size, angry, alpha = 1, scale = 1, b
   const pad = size * (angry ? .9 : .6);
   const bw = tw + pad * 2, bh = lines.length * lh + pad * 1.4;
   let bx = x - bw / 2, by = y - bh - size * .9;
-  if (bounds) {
+  if (bounds && strict) {
+    // hele wolk (incl. punten/staartje) binnen het LED-vlak houden
+    const { ew, eh } = bubbleBox(ctx, text, size, angry);
+    const offY = angry ? 0 : -size * .35; // staartje zit onder de wolk
+    let cx0 = bx + bw / 2, cy0 = by + bh / 2;
+    const bwid = bounds[2] - bounds[0], bhei = bounds[3] - bounds[1];
+    cx0 = ew >= bwid ? (bounds[0] + bounds[2]) / 2 : clamp(cx0, bounds[0] + ew / 2, bounds[2] - ew / 2);
+    cy0 = eh >= bhei ? (bounds[1] + bounds[3]) / 2 + offY : clamp(cy0, bounds[1] + eh / 2 + offY, bounds[3] - eh / 2 + offY);
+    bx = cx0 - bw / 2; by = cy0 - bh / 2;
+  } else if (bounds) {
     bx = clamp(bx, bounds[0] + 4, bounds[2] - bw - 4);
     by = Math.max(by, bounds[1] + 4);
   }

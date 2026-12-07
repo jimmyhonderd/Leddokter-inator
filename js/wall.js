@@ -1,6 +1,6 @@
 // Wall-engine: het poppetje bouwt de ledwall op, gooi-acties en reparaties.
 import { TAU, YEL, FONT_IMPACT, FONT_UI, FONT_EMOJI, mulberry32, clamp, lerp, easeOutCubic, easeOutBack, easeInOut, pick } from './util.js';
-import { drawDoc, drawBubble } from './doc.js';
+import { drawDoc, drawBubble, bubbleBox } from './doc.js';
 import { sfx } from './audio.js';
 
 export const EMOJIS = [
@@ -101,57 +101,256 @@ export function buildTiles(cfg) {
   return { tiles, order, grid, bbox: { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) } };
 }
 
-// Testpatroon / mapping-beeld. dx,dy = verschuiving (voor het content-canvas).
+// Testpatroon / mapping-beeld in Leddokter-stijl. dx,dy = verschuiving (voor het content-canvas).
 export function drawMapping(ctx, cfg, dx = 0, dy = 0) {
   const { tiles, order, grid } = buildTiles(cfg);
   ctx.save();
   tiles.forEach((t, i) => {
     const x = t.x + dx, y = t.y + dy, w = t.w, h = t.h;
     const k = grid ? +t.name - 1 : i;
-    const hue = (k * 137.508 + 60) % 360;
-    // dambord
-    const sq = clamp(Math.round(Math.min(w, h) / 4), 6, 140);
-    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    ctx.fillStyle = `hsl(${hue},100%,48%)`; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = `hsl(${hue},100%,34%)`;
-    for (let yy = 0; yy * sq < h; yy++) for (let xx = 0; xx * sq < w; xx++) if ((xx + yy) % 2) ctx.fillRect(x + xx * sq, y + yy * sq, sq, sq);
-    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, TAU); ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
-    ctx.fillStyle = '#ff1a1a'; const d = Math.max(2, Math.min(w, h) * .015);
-    for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { ctx.beginPath(); ctx.arc(px, py, d, 0, TAU); ctx.fill(); }
-    // labels
+    const hue = (k * 137.508 + 48) % 360;
     const s = Math.min(w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    // basis: verloop in de eigen kleur
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, `hsl(${hue},92%,50%)`); g.addColorStop(1, `hsl(${(hue + 18) % 360},92%,40%)`);
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    // dambord op een vast pixelraster (32/64 px) vanaf de tegelhoek: handig om pixels te tellen
+    const sq = s >= 384 ? 64 : s >= 96 ? 32 : 16;
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
+    for (let yy = 0; yy * sq < h; yy++) for (let xx = 0; xx * sq < w; xx++) if ((xx + yy) % 2) ctx.fillRect(x + xx * sq, y + yy * sq, sq, sq);
+    // diagonalen + cirkel + kruis
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)';
+    ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, s * .42, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + w / 2 + .5, y); ctx.lineTo(x + w / 2 + .5, y + h); ctx.moveTo(x, y + h / 2 + .5); ctx.lineTo(x + w, y + h / 2 + .5); ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.stroke();
+    // pixellineaal langs de randen: kort per 32 px, lang per 128 px
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    const tick = (len, step) => {
+      for (let p = step; p < w; p += step) { ctx.fillRect(x + p, y, 1, len); ctx.fillRect(x + p, y + h - len, 1, len); }
+      for (let p = step; p < h; p += step) { ctx.fillRect(x, y + p, len, 1); ctx.fillRect(x + w - len, y + p, len, 1); }
+    };
+    if (s >= 64) { tick(Math.max(3, s * .025), 32); tick(Math.max(6, s * .06), 128); }
+    ctx.restore();
+    // 1px kader exact op de pixelgrens
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+    // gele hoekhaken
+    const L = Math.max(4, Math.min(s * .12, 48)), lw = Math.max(2, Math.round(s * .012));
+    ctx.fillStyle = YEL;
+    for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+      ctx.fillRect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - lw, L, lw);
+      ctx.fillRect(sx > 0 ? cx : cx - lw, sy > 0 ? cy : cy - L, lw, L);
+    }
+    // naamplaatje
     if (s >= 20) {
-      const f1 = clamp(Math.round(Math.min(s * .2, w * .14)), 9, 64);
-      const f2 = Math.round(f1 * .62);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const f1 = clamp(Math.round(Math.min(s * .22, w * .16)), 9, 96);
+      const f2 = Math.round(f1 * .42);
+      const info1 = `${t.x}, ${t.y}`, info2 = `${t.w} × ${t.h}`;
       ctx.font = `${f1}px ${FONT_IMPACT}`;
-      const nw = ctx.measureText(t.name).width + f1 * .6;
-      ctx.fillStyle = '#000'; ctx.fillRect(x + w / 2 - nw / 2, y + h / 2 - f1 * 1.15, nw, f1 * 1.1);
-      ctx.fillStyle = '#fff'; ctx.fillText(t.name, x + w / 2, y + h / 2 - f1 * .58);
-      if (s >= 48) {
-        ctx.font = `${f2}px ${FONT_IMPACT}`;
-        const info = `${t.x}, ${t.y} // ${t.w} x ${t.h}`;
-        const iw = ctx.measureText(info).width + f2 * .8;
-        if (iw < w * 1.05) {
-          ctx.fillStyle = '#fff'; ctx.fillRect(x + w / 2 - iw / 2, y + h / 2 + f1 * .05, iw, f2 * 1.3);
-          ctx.fillStyle = '#000'; ctx.fillText(info, x + w / 2, y + h / 2 + f1 * .05 + f2 * .66);
+      const nw = ctx.measureText(t.name).width;
+      ctx.font = `600 ${f2}px ${FONT_UI}`;
+      const iw = Math.max(ctx.measureText(info1).width, ctx.measureText(info2).width);
+      const showInfo = s >= 70 && f2 >= 8;
+      const pw = Math.max(nw, showInfo ? iw : 0) + f1 * .9, ph = showInfo ? f1 * 1.2 + f2 * 2.6 : f1 * 1.35;
+      if (pw < w * .96 && ph < h * .96) {
+        const px = x + w / 2 - pw / 2, py = y + h / 2 - ph / 2;
+        ctx.fillStyle = 'rgba(5,5,5,.86)'; rrect(ctx, px, py, pw, ph, Math.min(ph * .18, 14)); ctx.fill();
+        ctx.fillStyle = YEL; ctx.fillRect(px, py + ph * .18, Math.max(2, f1 * .08), ph * .64);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `${f1}px ${FONT_IMPACT}`; ctx.fillStyle = YEL;
+        ctx.fillText(t.name, x + w / 2, py + f1 * .72);
+        if (showInfo) {
+          ctx.font = `600 ${f2}px ${FONT_UI}`; ctx.fillStyle = '#ffffff';
+          ctx.fillText(info1, x + w / 2, py + f1 * 1.32 + f2 * .55);
+          ctx.fillStyle = 'rgba(255,255,255,.75)';
+          ctx.fillText(info2, x + w / 2, py + f1 * 1.32 + f2 * 1.75);
         }
+      } else {
+        ctx.font = `${Math.max(8, Math.min(f1, h * .6))}px ${FONT_IMPACT}`; ctx.fillStyle = '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(t.name, x + w / 2, y + h / 2);
       }
+    }
+    // klein Leddokter-merkje rechtsonder in grote tegels
+    if (w >= 300 && h >= 180) {
+      const fs = Math.round(clamp(s * .045, 11, 26));
+      ctx.font = `${fs}px ${FONT_IMPACT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.fillText('LEDDOKTER', x + w - fs * .9, y + h - fs * .8);
     }
   });
   // datapad bij een raster
   if (grid && order && tiles.length > 1) {
-    const lw = Math.max(1.5, Math.min(cfg.cw, cfg.ch) * .025);
-    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = lw;
+    const lw = Math.max(1.5, Math.min(cfg.cw, cfg.ch) * .02);
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = lw; ctx.setLineDash([lw * 4, lw * 3]);
     ctx.beginPath();
-    order.forEach((ci, k) => { const t = tiles[ci]; const px = t.x + dx + t.w / 2, py = t.y + dy + t.h * .8; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
-    ctx.stroke();
+    order.forEach((ci, k) => { const t = tiles[ci]; const px = t.x + dx + t.w / 2, py = t.y + dy + t.h * .82; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.restore();
+}
+
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// Leddokter-beeldmerk: geel kader met een kruis van LED-pixels
+function drawBrandMark(ctx, x, y, s) {
+  ctx.save();
+  ctx.fillStyle = YEL; rrect(ctx, x, y, s, s, s * .2); ctx.fill();
+  ctx.fillStyle = '#050505'; rrect(ctx, x + s * .1, y + s * .1, s * .8, s * .8, s * .13); ctx.fill();
+  const n = 7, c = s * .8 / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const on = (i >= 2 && i <= 4) || (j >= 2 && j <= 4);
+    const cross = (i >= 2 && i <= 4 && j >= 0 && j <= 6) || (j >= 2 && j <= 4 && i >= 0 && i <= 6);
+    const px = x + s * .1 + c * (i + .5), py = y + s * .1 + c * (j + .5);
+    ctx.fillStyle = cross ? YEL : 'rgba(233,180,0,.07)';
+    ctx.beginPath(); ctx.arc(px, py, c * (cross ? .4 : .26), 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Grootste lege rechthoek (buiten de tegels) — grof raster, histogram-methode
+function largestEmpty(tiles, W, H) {
+  const cell = Math.max(8, Math.round(Math.max(W, H) / 240));
+  const cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
+  const occ = new Uint8Array(cols * rows);
+  for (const t of tiles) {
+    const c0 = Math.max(0, Math.floor((t.x - cell * .5) / cell)), c1 = Math.min(cols - 1, Math.floor((t.x + t.w + cell * .5) / cell));
+    const r0 = Math.max(0, Math.floor((t.y - cell * .5) / cell)), r1 = Math.min(rows - 1, Math.floor((t.y + t.h + cell * .5) / cell));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) occ[r * cols + c] = 1;
+  }
+  const hgt = new Int32Array(cols); let best = { area: 0 };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) hgt[c] = occ[r * cols + c] ? 0 : hgt[c] + 1;
+    const st = [];
+    for (let c = 0; c <= cols; c++) {
+      const hh = c < cols ? hgt[c] : 0;
+      let start = c;
+      while (st.length && st[st.length - 1][1] >= hh) {
+        const [sc, sh] = st.pop();
+        const area = sh * (c - sc) * Math.min(1, (c - sc) / Math.max(1, sh * 1.2)); // liever breed dan hoog
+        if (area > best.area) best = { area, x: sc * cell, y: (r - sh + 1) * cell, w: (c - sc) * cell, h: sh * cell };
+        start = sc;
+      }
+      st.push([start, hh]);
+    }
+  }
+  if (!best.area) return null;
+  best.w = Math.min(best.w, W - best.x); best.h = Math.min(best.h, H - best.y);
+  return best;
+}
+
+// Volledig mapping-testbeeld (voor de PNG): achtergrond, branding, tegels
+export function drawMappingPNG(ctx, cfg) {
+  const W = cfg.outW, H = cfg.outH;
+  const { tiles } = buildTiles(cfg);
+  ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, W, H);
+  // printplaatsporen
+  const rnd = mulberry32(1234);
+  const sc = Math.max(W, H) / 1920;
+  ctx.lineWidth = Math.max(1, 1.4 * sc); ctx.strokeStyle = 'rgba(233,180,0,.10)'; ctx.fillStyle = 'rgba(233,180,0,.16)';
+  for (let k = 0; k < 70; k++) {
+    let x = rnd() * W, y = rnd() * H;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let s2 = 0; s2 < 4; s2++) {
+      const L = (60 + rnd() * 220) * sc;
+      if (rnd() < .5) x += (rnd() < .5 ? -1 : 1) * L; else y += (rnd() < .5 ? -1 : 1) * L;
+      const d = (rnd() - .5) * 60 * sc; x += d; y += Math.abs(d);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 3.5 * sc, 0, TAU); ctx.fill();
+  }
+  // fijne puntjes-raster
+  ctx.fillStyle = 'rgba(255,255,255,.05)';
+  const gs = Math.round(32 * sc);
+  for (let y = gs / 2; y < H; y += gs) for (let x = gs / 2; x < W; x += gs) ctx.fillRect(x, y, Math.max(1, sc), Math.max(1, sc));
+  // tegels
+  drawMapping(ctx, cfg, 0, 0);
+  // brandingplaat op de grootste lege plek (of compact rechtsonder)
+  const E = largestEmpty(tiles, W, H);
+  const B = tiles.reduce((a, t) => ({ x0: Math.min(a.x0, t.x), y0: Math.min(a.y0, t.y), x1: Math.max(a.x1, t.x + t.w), y1: Math.max(a.y1, t.y + t.h) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+  const lines = [
+    ['UITGANG', `${W} × ${H}`],
+    ['TEGELS', String(tiles.length)],
+    ['LED-GEBIED', tiles.length ? `${B.x1 - B.x0} × ${B.y1 - B.y0} @ ${B.x0}, ${B.y0}` : '-'],
+    ['DATUM', new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })],
+  ];
+  const plate = (x, y, w, h) => {
+    const u = Math.min(w / 10, h / 4.2);
+    if (u < 10) return false;
+    const pw = u * 10, ph = u * 4.2, px = x + (w - pw) / 2, py = y + (h - ph) / 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,12,14,.92)'; rrect(ctx, px, py, pw, ph, u * .35); ctx.fill();
+    ctx.strokeStyle = 'rgba(233,180,0,.55)'; ctx.lineWidth = Math.max(1, u * .04); ctx.stroke();
+    drawBrandMark(ctx, px + u * .35, py + u * .35, u * 1.6);
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillStyle = YEL; ctx.font = `${u * 1.05}px ${FONT_IMPACT}`;
+    ctx.fillText('LEDDOKTER', px + u * 2.25, py + u * 1.35);
+    ctx.fillStyle = '#ffffff'; ctx.font = `600 ${u * .42}px ${FONT_UI}`;
+    ctx.fillText('MAPPING-TESTBEELD', px + u * 2.28, py + u * 1.88);
+    ctx.fillStyle = 'rgba(233,180,0,.5)'; ctx.fillRect(px + u * .35, py + u * 2.2, pw - u * .7, Math.max(1, u * .03));
+    lines.forEach(([k2, v], i) => {
+      const cx = px + u * .35 + (i % 2) * (pw - u * .7) / 2, cy = py + u * 2.75 + Math.floor(i / 2) * u * .78;
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = `600 ${u * .26}px ${FONT_UI}`; ctx.fillText(k2, cx, cy);
+      ctx.fillStyle = '#ffffff'; ctx.font = `600 ${u * .36}px ${FONT_UI}`; ctx.fillText(v, cx, cy + u * .36);
+    });
+    ctx.fillStyle = 'rgba(233,180,0,.8)'; ctx.font = `600 ${u * .26}px ${FONT_UI}`; ctx.textAlign = 'right';
+    ctx.fillText('spel.leddokter.nl', px + pw - u * .35, py + u * .62);
+    ctx.restore();
+    return true;
+  };
+  let placed = false;
+  if (E && E.w > 240 && E.h > 100) placed = plate(E.x + E.w * .06, E.y + E.h * .1, E.w * .88, E.h * .8);
+  if (!placed) {
+    // compact merkje rechtsonder, over de tegels heen
+    const s = Math.round(Math.max(W, H) * .028);
+    ctx.save();
+    ctx.fillStyle = 'rgba(5,5,5,.85)'; rrect(ctx, W - s * 7.6, H - s * 1.9, s * 7.3, s * 1.6, s * .3); ctx.fill();
+    drawBrandMark(ctx, W - s * 7.4, H - s * 1.75, s * 1.3);
+    ctx.fillStyle = YEL; ctx.font = `${s * .8}px ${FONT_IMPACT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillText('LEDDOKTER', W - s * 5.9, H - s * 1.15);
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${s * .38}px ${FONT_UI}`; ctx.textAlign = 'right';
+    ctx.fillText(`${W}×${H}`, W - s * .5, H - s * 1.15);
+    ctx.restore();
+  }
+}
+
+// --- PNG-metadata: de tegellijst gaat onzichtbaar mee in het bestand (tEXt-chunk) ---
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = CRC_T[(c ^ bytes[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+export const PNG_KEY = 'leddokter-mapping';
+export async function pngWithMeta(blob, obj) {
+  const ab = new Uint8Array(await blob.arrayBuffer());
+  const json = JSON.stringify(obj).replace(/[\u0080-￿]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+  const data = new TextEncoder().encode(PNG_KEY + '\0' + json);
+  const type = new TextEncoder().encode('tEXt');
+  const chunk = new Uint8Array(12 + data.length);
+  const dv = new DataView(chunk.buffer);
+  dv.setUint32(0, data.length); chunk.set(type, 4); chunk.set(data, 8);
+  const crcIn = new Uint8Array(4 + data.length); crcIn.set(type, 0); crcIn.set(data, 4);
+  dv.setUint32(8 + data.length, crc32(crcIn));
+  // invoegen vóór IEND (laatste 12 bytes)
+  const out = new Uint8Array(ab.length + chunk.length);
+  out.set(ab.subarray(0, ab.length - 12), 0); out.set(chunk, ab.length - 12); out.set(ab.subarray(ab.length - 12), ab.length - 12 + chunk.length);
+  return new Blob([out], { type: 'image/png' });
+}
+export function readPngMeta(buf) {
+  const b = new Uint8Array(buf);
+  if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let p = 8;
+  while (p + 8 <= b.length) {
+    const len = dv.getUint32(p), type = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
+    if (type === 'tEXt') {
+      const d = b.subarray(p + 8, p + 8 + len); const z = d.indexOf(0);
+      const key = new TextDecoder('latin1').decode(d.subarray(0, z));
+      if (key === PNG_KEY) { try { return JSON.parse(new TextDecoder('latin1').decode(d.subarray(z + 1))); } catch (e) { return null; } }
+    }
+    if (type === 'IEND') break;
+    p += 12 + len;
+  }
+  return null;
 }
 
 function makeSplat(type, x, y, R, rnd) {
@@ -869,9 +1068,28 @@ export class Wall {
       const sp = a.speech;
       const pop = sp.t < .15 ? easeOutBack(sp.t / .15) : 1;
       const al = sp.t > sp.dur - .25 ? clamp((sp.dur - sp.t) / .25, 0, 1) : 1;
-      const size = clamp(this.docH * .1, 11, outH * .045);
+      let size = this.o.mini ? clamp(this.docH * .1, 11, outH * .045) : clamp(this.docH * .17, 12, outH * .06);
       const extra = typeof a.carry === 'number' ? this.cabs[a.carry].h : 0;
-      drawBubble(ctx, a.x, a.y - this.docH * 1.0 - extra, sp.text, size, sp.angry, al, pop, [0, 0, outW, outH]);
+      const ax = a.x, ay = a.y - this.docH * 1.0 - extra;
+      if (this.o.mini) { drawBubble(ctx, ax, ay, sp.text, size, sp.angry, al, pop, [0, 0, outW, outH]); continue; }
+      // op een echte ledwall is zwart = geen beeld: de wolk moet binnen een LED-vlak vallen
+      const bb = bubbleBox(ctx, sp.text, size, sp.angry);
+      const R = this.bubbleRegion(ax, ay, bb);
+      if (R) {
+        const f = Math.min(1, (R[2] - R[0] - 6) / bb.ew, (R[3] - R[1] - 6) / bb.eh);
+        if (f < 1) size = Math.max(8, size * f * .97);
+        const k = size / clamp(this.docH * .17, 12, outH * .06);
+        const ew = bb.ew * k, eh = bb.eh * k, bh = bb.bh * k;
+        let tx = ax, ty = ay;
+        // geen ruimte boven het hoofd binnen dit vlak? dan naast het poppetje
+        const headTop = a.y - this.docH * 1.02;
+        if (headTop - eh < R[1] && a.x > R[0] - this.docH && a.x < R[2] + this.docH) {
+          const side = a.x + this.docH * .3 + ew <= R[2] ? 1 : (a.x - this.docH * .3 - ew >= R[0] ? -1 : (a.facing || 1));
+          tx = a.x + side * (this.docH * .32 + ew / 2);
+          ty = (R[1] + R[3]) / 2 + bh / 2 + size * .9;
+        }
+        drawBubble(ctx, tx, ty, sp.text, size, sp.angry, al, pop, R, true);
+      } else drawBubble(ctx, ax, ay, sp.text, size, sp.angry, al, pop, [0, 0, outW, outH]);
     }
     ctx.restore();
   }
@@ -968,6 +1186,24 @@ export class Wall {
     ctx.restore();
   }
 
+
+  // Kies het LED-vlak waar de tekstwolk in moet: bij een raster de hele wall, anders de beste tegel bij het poppetje.
+  bubbleRegion(ax, ay, bb) {
+    if (!this.cabs.length) return null;
+    // alleen tegels die al branden geven beeld; zolang er niets brandt nemen we alle tegels
+    const lit = this.cabs.filter(c => this.isOn(c));
+    if (this.grid && (!lit.length || lit.length === this.cabs.length)) { const b = this.bbox; return [b.x, b.y, b.x + b.w, b.y + b.h]; }
+    const pool = lit.length ? lit : this.cabs;
+    let best = null, bs = -Infinity;
+    for (const c of pool) {
+      const dx = Math.max(c.x - ax, 0, ax - (c.x + c.w)), dy = Math.max(c.y - ay, 0, ay - (c.y + c.h));
+      const dist = Math.hypot(dx, dy) / this.docH;               // in poppetje-lengtes
+      const fit = Math.min(1, (c.w - 6) / bb.ew, (c.h - 6) / bb.eh); // hoe groot de tekst blijft
+      const score = fit - dist * .35;
+      if (score > bs) { bs = score; best = c; }
+    }
+    return best ? [best.x, best.y, best.x + best.w, best.y + best.h] : null;
+  }
 
   drawLedLook(ctx) {
     const pitch = Math.max(2, Math.round(this.docH / 70));

@@ -1,7 +1,8 @@
 import { YEL, TAU, clamp, mulberry32, FONT_IMPACT } from './util.js';
 import { initAudio, sfx, isMuted, setMuted } from './audio.js';
-import { Wall, EMOJIS, ROUTES, drawMapping, parseTiles, buildTiles } from './wall.js';
+import { Wall, EMOJIS, ROUTES, drawMapping, drawMappingPNG, pngWithMeta, parseTiles, buildTiles } from './wall.js';
 import { detectFromFile } from './detect.js';
+import { MappingBuilder } from './builder.js';
 import { Puzzle } from './puzzle.js';
 
 const $ = id => document.getElementById(id);
@@ -310,6 +311,20 @@ if (!IS_WALL) {
   document.querySelectorAll('#wallctl input, #wallctl select').forEach(el => el.addEventListener('change', () => { applyCtl(true); writeForm(); }));
   $('sTempo').addEventListener('input', () => { $('sTempoV').textContent = $('sTempo').value + '%'; });
   $('mApply').onclick = () => { applyCtl(true); writeForm(); toast(cfg.list.length + ' TEGELS INGELEZEN'); };
+  const builder = new MappingBuilder({
+    onDone(tiles, outW, outH) {
+      $('mMode').value = 'free';
+      $('mList').value = tiles.map(t => `${t.name}, ${t.x}, ${t.y}, ${t.w}, ${t.h}`).join('\n');
+      $('mOw').value = outW; $('mOh').value = outH;
+      applyCtl(true); writeForm();
+      toast(`${tiles.length} PANELEN IN DE MAPPING`);
+    }
+  });
+  $('mBuild').onclick = () => {
+    readForm();
+    const cur = buildTiles(cfg).tiles.map(t => ({ name: cfg.mode === 'free' ? t.name : 'P' + t.name, x: t.x, y: t.y, w: t.w, h: t.h }));
+    builder.open(cur, cfg.outW, cfg.outH);
+  };
   $('mPngIn').onclick = () => $('mPngFile').click();
   $('mPngFile').onchange = async e => {
     const file = e.target.files && e.target.files[0]; e.target.value = '';
@@ -323,7 +338,7 @@ if (!IS_WALL) {
       $('mList').value = res.tiles.map(t => `${t.name}, ${t.x}, ${t.y}, ${t.w}, ${t.h}`).join('\n');
       $('mOw').value = res.width; $('mOh').value = res.height;
       applyCtl(true); writeForm();
-      toast(`${res.tiles.length} TEGELS GEVONDEN · ${res.width}×${res.height}`);
+      toast(res.exact ? `LEDDOKTER-MAPPING: ${res.tiles.length} TEGELS (EXACT)` : `${res.tiles.length} TEGELS GEVONDEN · ${res.width}×${res.height}`);
     } catch (err) { toast('PNG KON NIET WORDEN GELEZEN'); }
     finally { btn.textContent = old; btn.disabled = false; }
   };
@@ -340,23 +355,17 @@ if (!IS_WALL) {
     } catch (e) {}
     $('mOw').value = w; $('mOh').value = h; applyCtl(true);
   };
-  $('mPng').onclick = () => {
+  $('mPng').onclick = async () => {
     readForm();
+    try { await document.fonts.load(`40px Anton`); await document.fonts.load(`600 40px "Barlow Condensed"`); } catch (e) {}
     const c = document.createElement('canvas'); c.width = cfg.outW; c.height = cfg.outH;
-    const x = c.getContext('2d');
-    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
-    drawMapping(x, cfg, 0, 0);
-    // resolutielabel rechtsonder
-    const lab = `${cfg.outW} x ${cfg.outH}`, fs = Math.max(18, Math.round(cfg.outH * .028));
-    x.font = `${fs}px ${FONT_IMPACT}`; x.textAlign = 'right'; x.textBaseline = 'bottom';
-    const lw = x.measureText(lab).width + fs * .6;
-    x.fillStyle = '#000'; x.fillRect(cfg.outW - lw - fs * .3, cfg.outH - fs * 1.5, lw, fs * 1.3);
-    x.fillStyle = '#fff'; x.fillText(lab, cfg.outW - fs * .6, cfg.outH - fs * .35);
-    c.toBlob(b => {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b);
-      a.download = cfg.mode === 'free' ? `leddokter-mapping_vrij_${cfg.list.length}tegels_${cfg.outW}x${cfg.outH}.png` : `leddokter-mapping_${cfg.cols}x${cfg.rows}_${cfg.cw}x${cfg.ch}_${cfg.outW}x${cfg.outH}.png`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    }, 'image/png');
+    drawMappingPNG(c.getContext('2d'), cfg);
+    const tiles = buildTiles(cfg).tiles.map(t => ({ name: t.name, x: t.x, y: t.y, w: t.w, h: t.h }));
+    const raw = await new Promise(r => c.toBlob(r, 'image/png'));
+    const blob = await pngWithMeta(raw, { v: 1, app: 'Leddokter-inator', outW: cfg.outW, outH: cfg.outH, tiles });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = cfg.mode === 'free' ? `leddokter-mapping_${tiles.length}tegels_${cfg.outW}x${cfg.outH}.png` : `leddokter-mapping_${cfg.cols}x${cfg.rows}_${cfg.cw}x${cfg.ch}_${cfg.outW}x${cfg.outH}.png`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     toast('MAPPING PNG OPGESLAGEN');
   };
   let wallWin = null;

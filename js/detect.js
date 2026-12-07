@@ -1,3 +1,4 @@
+import { readPngMeta } from './wall.js';
 // Tegels herkennen in een mapping-PNG.
 // Elke tegel heeft een eigen kleur (vaak een dambord in twee tinten van één kleur).
 // We kleuren gebieden in op tint (hue), zodat aangrenzende tegels met een andere kleur los blijven.
@@ -115,7 +116,15 @@ export function detectTiles(imgData, opts = {}) {
   return merged.map((t, i) => ({ name: 'T' + (i + 1), x: t.x, y: t.y, w: t.w, h: t.h }));
 }
 
-export function detectFromFile(file) {
+export async function detectFromFile(file) {
+  // eigen Leddokter-PNG? dan staat de exacte tegellijst in het bestand
+  try {
+    const meta = readPngMeta(await file.arrayBuffer());
+    if (meta && Array.isArray(meta.tiles) && meta.tiles.length) return { tiles: meta.tiles, width: meta.outW, height: meta.outH, exact: true };
+  } catch (e) {}
+  return detectPixels(file);
+}
+function detectPixels(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
