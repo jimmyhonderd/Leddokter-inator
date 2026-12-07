@@ -120,6 +120,13 @@ button{font-family:inherit;cursor:pointer}
 #bInfo{position:absolute;left:12px;bottom:8px;font-size:13px;color:#999;letter-spacing:.04em;pointer-events:none}
 #bHelp{position:absolute;right:12px;bottom:8px;font-size:12px;color:#666;letter-spacing:.04em;pointer-events:none;text-align:right}
 @media (max-width:820px){#builder{grid-template-columns:1fr;grid-template-rows:auto 1fr}#builder aside{max-height:46vh}}
+.plist{margin:8px 0 2px;display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto}
+.plist .it{display:flex;align-items:center;gap:8px;background:#060607;border:1.5px solid var(--line);border-radius:9px;padding:6px 8px 6px 10px;cursor:pointer}
+.plist .it:hover{border-color:var(--y)}
+.plist .it b{flex:1;font-size:16px;color:#eee;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .it span{font-size:12px;color:#777;white-space:nowrap}
+.plist .it .x{background:none;border:0;color:#777;font-size:18px;padding:0 4px}.plist .it .x:hover{color:#ff5a3a}
+.plist .empty{font-size:13px;color:#666}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:#111;font-family:Anton,Impact,sans-serif;padding:8px 16px;border-radius:10px;font-size:18px;letter-spacing:.04em;z-index:40;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.on{opacity:1}
 </style>
@@ -167,7 +174,12 @@ button{font-family:inherit;cursor:pointer}
   </div>
   <div class="wc">
     <div class="panel">
-      <h3>MAPPING</h3>
+      <h3>PROJECT</h3>
+      <div class="f" style="margin-bottom:8px"><label class="full">NAAM<input id="pName" placeholder="bijv. Nightflight 2026" maxlength="60"></label></div>
+      <div class="pbtns"><button class="y" id="pSave">💾 OPSLAAN</button><button id="pExport">⬇ BESTAND</button><button id="pOpen">📂 OPENEN</button></div>
+      <input type="file" id="pFile" accept=".leddokter,.json" style="display:none">
+      <div id="pList" class="plist"></div>
+      <h3 style="margin-top:18px">MAPPING</h3>
       <div class="pbtns" style="margin-bottom:6px"><button class="y" id="mBuild">🧩 MAPPING BOUWEN</button><button class="y" id="mPngIn">⬆ MAPPING-PNG INLEZEN</button></div>
       <input type="file" id="mPngFile" accept="image/png,image/jpeg,image/webp" style="display:none">
       <div class="small" style="margin:0 0 12px">Puzzel je eigen mapping met panelen, of upload een mapping-testbeeld: elke gekleurde tegel wordt herkend, met positie en maat.</div>

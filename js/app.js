@@ -424,6 +424,65 @@ if (!IS_WALL) {
     writeForm();
     requestAnimationFrame(() => { applyCtl(false); });
   }
+  // ---------- projecten opslaan / laden
+  const projKey = 'projects';
+  const getProjects = () => { const p = store.get(projKey, []); return Array.isArray(p) ? p : []; };
+  const projName = () => ($('pName').value.trim() || 'Naamloos project').slice(0, 60);
+  const makeProject = () => {
+    readForm();
+    let types = null; try { types = JSON.parse(localStorage.getItem('ldi_types') || 'null'); } catch (e) {}
+    return { app: 'Leddokter-inator', type: 'project', v: 1, name: projName(), savedAt: new Date().toISOString(), cfg: { ...cfg, list: cfg.list.map(t => ({ ...t })) }, opts: { ...opts }, types };
+  };
+  const loadProject = p => {
+    if (!p || p.type !== 'project' || !p.cfg) { toast('GEEN GELDIG PROJECT'); return; }
+    Object.assign(cfg, DEFAULT_CFG, p.cfg);
+    if (cfg.mode === 'free' && !cfg.listText && Array.isArray(cfg.list)) cfg.listText = cfg.list.map(t => `${t.name}, ${t.x}, ${t.y}, ${t.w}, ${t.h}`).join('\n');
+    Object.assign(opts, DEFAULT_OPTS, p.opts || {});
+    if (Array.isArray(p.types) && p.types.length) { try { localStorage.setItem('ldi_types', JSON.stringify(p.types)); } catch (e) {} }
+    $('pName').value = p.name || '';
+    writeForm(); applyCtl(true); writeForm();
+    store.set('projName', p.name || '');
+    toast(`PROJECT "${(p.name || '').toUpperCase()}" GELADEN`);
+  };
+  const fmtDate = iso => { try { return new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  const renderProjects = () => {
+    const box = $('pList'); box.innerHTML = '';
+    const list = getProjects();
+    if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Nog geen opgeslagen projecten in deze browser.'; box.appendChild(e); return; }
+    list.forEach((p, i) => {
+      const it = document.createElement('div'); it.className = 'it'; it.title = 'Klik om te laden';
+      const b = document.createElement('b'); b.textContent = p.name;
+      const sp = document.createElement('span'); sp.textContent = `${p.cfg.mode === 'free' ? (p.cfg.list || []).length + ' tegels' : p.cfg.cols + '×' + p.cfg.rows} · ${fmtDate(p.savedAt)}`;
+      const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = 'Verwijderen';
+      x.onclick = ev => { ev.stopPropagation(); const l = getProjects(); l.splice(i, 1); store.set(projKey, l); renderProjects(); toast('PROJECT VERWIJDERD'); };
+      it.onclick = () => loadProject(p);
+      it.append(b, sp, x); box.appendChild(it);
+    });
+  };
+  $('pName').value = store.get('projName', '');
+  $('pName').addEventListener('change', () => store.set('projName', $('pName').value.trim()));
+  $('pSave').onclick = () => {
+    const p = makeProject();
+    const list = getProjects().filter(q => q.name.toLowerCase() !== p.name.toLowerCase());
+    list.unshift(p); store.set(projKey, list.slice(0, 40));
+    store.set('projName', p.name); renderProjects();
+    toast(`OPGESLAGEN: ${p.name.toUpperCase()}`);
+  };
+  $('pExport').onclick = () => {
+    const p = makeProject();
+    const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/octet-stream' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `${p.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '_') || 'project'}.leddokter`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('PROJECTBESTAND GEDOWNLOAD');
+  };
+  $('pOpen').onclick = () => $('pFile').click();
+  $('pFile').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try { loadProject(JSON.parse(await f.text())); } catch (err) { toast('BESTAND KON NIET WORDEN GELEZEN'); }
+  };
+  renderProjects();
   $('wcBack').onclick = () => show('home');
   hooks.home = enterHome; hooks.ctl = enterCtl;
   writeForm(); ctlWall.setConfig(cfg); ctlWall.setContent(opts.content);
