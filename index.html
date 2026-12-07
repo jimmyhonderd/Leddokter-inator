@@ -52,17 +52,12 @@ button{font-family:inherit;cursor:pointer}
 .foot{margin-top:10px;font-size:12px;color:#555;letter-spacing:.12em;text-align:center}
 .foot a{color:#777}
 /* ---- game */
-#game .hud{display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 10px 6px}
 .ib{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:#ddd;font-size:20px;display:grid;place-items:center}
 .ib:active{transform:scale(.92)}
 .ib:disabled{opacity:.3}
 .lvl{flex:1;text-align:center}
 .lvl .n{font-family:Anton,Impact,sans-serif;font-size:26px;color:var(--y);letter-spacing:.04em;line-height:1}
 .lvl .m{font-size:13px;color:#888;letter-spacing:.14em}
-#cv{flex:1;width:100%;min-height:0;touch-action:manipulation}
-#game .bar{display:flex;gap:8px;justify-content:center;padding:6px 10px max(10px,env(safe-area-inset-bottom))}
-#game .bar .ib{width:auto;flex:1 1 0;max-width:150px;padding:0 6px;font-size:16px;gap:5px;display:flex;align-items:center;justify-content:center;letter-spacing:.04em;font-weight:600;white-space:nowrap}
-@media (max-width:420px){#game .bar .ib{font-size:14px}#game .bar .ib .lbl-long{display:none}}
 /* ---- overlay */
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:20;backdrop-filter:blur(3px)}
 .ov.on{display:flex}
@@ -129,6 +124,40 @@ button{font-family:inherit;cursor:pointer}
 .plist .empty{font-size:13px;color:#666}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--y);color:#111;font-family:Anton,Impact,sans-serif;padding:8px 16px;border-radius:10px;font-size:18px;letter-spacing:.04em;z-index:40;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.on{opacity:1}
+
+#game.on{display:grid}#game{grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;gap:10px;background-image:radial-gradient(ellipse 70% 50% at 50% -10%,rgba(233,180,0,.10),transparent 60%),radial-gradient(ellipse 80% 50% at 50% 115%,rgba(255,32,50,.10),transparent 60%)}
+#game .bhead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+#game .ttl{font-family:Anton,Impact,sans-serif;font-size:clamp(20px,5.6vw,30px);letter-spacing:.08em;color:#E9B400;line-height:1;text-align:center}
+#game .ttl small{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:400;font-size:10px;letter-spacing:.42em;color:#8a877f;margin-top:4px}
+#game .stat{font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#8a877f}
+#game .stat b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:24px;color:#f2f0ea;line-height:1.1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#game .stat.r{text-align:right}
+#game .mv{margin-top:2px;letter-spacing:.16em}
+#game .bmain{display:grid;place-items:center;min-height:0}
+#game .bfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap;font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#8a877f}
+#game .row{display:flex;gap:8px}
+#game button.s{font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.18em;text-transform:uppercase;padding:8px 12px;border:1px solid rgba(233,180,0,.6);background:transparent;color:#E9B400;border-radius:6px;cursor:pointer}
+#game button.s.g{border-color:rgba(255,255,255,.22);color:#f2f0ea}
+#game button.s:disabled{opacity:.35}
+@media (max-width:440px){#game .bhint{display:none}#game .bfoot{justify-content:center}}
+#bottles{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:4vmin 3vmin;width:100%;height:100%;padding:2vmin;box-sizing:border-box}
+.bottle{position:relative;width:var(--bw,52px);height:calc(var(--bw,52px)*3.1);border-radius:8px 8px 14px 14px;border:2px solid rgba(255,255,255,.28);border-top:none;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.02) 35%,rgba(0,0,0,.25) 70%,rgba(255,255,255,.06)),#0b0b0e;box-shadow:inset 0 0 14px rgba(0,0,0,.7),0 8px 22px rgba(0,0,0,.6);transition:transform .18s;cursor:pointer;overflow:hidden}
+.bottle:before{content:"";position:absolute;left:-2px;right:-2px;top:0;height:9px;border:2px solid rgba(255,255,255,.35);border-bottom:none;border-radius:6px 6px 0 0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 3px,transparent 3px 6px);z-index:2}
+.bottle.sel{transform:translateY(-14px) scale(1.04);border-color:#E9B400;box-shadow:inset 0 0 14px rgba(0,0,0,.6),0 0 18px rgba(233,180,0,.45)}
+.bottle.done{border-color:rgba(233,180,0,.7)}
+.bottle .l{position:absolute;left:3%;right:3%;height:21.5%;opacity:0;border-radius:3px;background-size:100% 100%;transition:opacity .22s,bottom .22s;overflow:hidden}
+.bottle .l.on{opacity:1}
+.bottle .l:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 40%,rgba(0,0,0,.2));pointer-events:none}
+.bottle .l.top:before{content:"";position:absolute;left:-30%;top:0;width:30%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:scan 2.4s ease-in-out infinite;z-index:1}
+@keyframes scan{0%{left:-30%}60%,100%{left:110%}}
+.bottle .l .b{position:absolute;width:12%;aspect-ratio:1/1;border-radius:50%;background:#fff;box-shadow:0 0 6px #fff,0 0 12px var(--c,#fff);opacity:0;left:var(--bx,50%);top:var(--by,50%);transform:translate(-50%,-50%);animation:twk var(--bd,3s) ease-in-out infinite;animation-delay:var(--bs,0s)}
+@keyframes twk{0%,70%,100%{opacity:0}80%{opacity:.95}}
+.bottle.slosh .l{animation:slosh .7s ease-out}
+@keyframes slosh{0%{transform:translateY(0)}20%{transform:translateY(-3px) skewX(-4deg)}45%{transform:translateY(1px) skewX(3deg)}70%{transform:skewX(-1.5deg)}100%{transform:none}}
+.bottle.pour{animation:pour .35s}
+@keyframes pour{0%{transform:translateY(-14px) rotate(0)}50%{transform:translateY(-22px) rotate(-14deg)}100%{transform:translateY(-14px) rotate(0)}}
+#ovWin .big{font-family:Anton,Impact,sans-serif;font-size:54px;color:#f2f0ea;line-height:1;font-variant-numeric:tabular-nums}
+#ovWin .sub{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#8a877f;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -150,20 +179,15 @@ button{font-family:inherit;cursor:pointer}
   <div class="foot">EEN PRODUCTIE VAN <a href="https://leddokter.nl" target="_blank" rel="noopener">LEDDOKTER</a> · LEDJOCKEY</div>
 </section>
 
-<!-- PUZZEL -->
+<!-- PUZZEL (Bottles, met LED-modules) -->
 <section id="game" class="screen">
-  <div class="hud">
-    <button class="ib" id="gHome" aria-label="Menu">☰</button>
-    <div class="lvl"><div class="n" id="gLvl">LEVEL 1</div><div class="m" id="gMoves">0 ZETTEN</div></div>
-    <button class="ib" id="gSound" aria-label="Geluid">🔊</button>
-  </div>
-  <canvas id="cv"></canvas>
-  <div class="bar">
-    <button class="ib" id="gUndo">↶ TERUG</button>
-    <button class="ib" id="gRestart">⟲ OPNIEUW</button>
-    <button class="ib" id="gExtra">＋ <span>CAB</span><span class="lbl-long">INET</span></button>
-    <button class="ib" id="gHint">💡 TIP</button>
-  </div>
+  <header class="bhead">
+    <div class="stat"><span>Level</span><b id="gLvl">1</b></div>
+    <div class="ttl">LEDDOKTER<small>LED-INATOR</small></div>
+    <div class="stat r"><span>Tijd</span><b id="gTime">0:00</b><div class="mv" id="gMoves">0 zetten</div></div>
+  </header>
+  <main class="bmain"><div id="bottles"></div></main>
+  <footer class="bfoot"><span class="bhint">TIK CABINET · TIK DOEL</span><div class="row"><button class="s g" id="gUndo">Terug</button><button class="s g" id="gRestart">Opnieuw</button><button class="s" id="gHome">Menu</button></div></footer>
 </section>
 
 <!-- WALL-BEDIENING -->
@@ -251,10 +275,11 @@ button{font-family:inherit;cursor:pointer}
 
 <!-- OVERLAYS -->
 <div class="ov" id="ovWin"><div class="card">
-  <h2>GEREPAREERD!</h2>
-  <div class="stat"><div>ZETTEN<b id="wMoves">0</b></div><div>LEVEL<b id="wLvl">1</b></div></div>
+  <h2 id="wTtl">GEREPAREERD</h2>
+  <div class="big" id="wTime">0:00</div>
+  <div class="sub" id="wBest"></div>
   <p id="wMsg">Cabinet toegevoegd aan je ledwall.</p>
-  <div class="menu" style="margin:0 auto"><button class="btn" id="wNext">VOLGENDE LEVEL</button><button class="btn ghost" id="wHome">NAAR JE LEDWALL</button></div>
+  <div class="menu" style="margin:0 auto"><button class="btn" id="wNext">VOLGENDE LEVEL</button><button class="btn ghost" id="wHome">MENU</button></div>
 </div></div>
 
 <div class="ov" id="ovHelp"><div class="card">
@@ -264,7 +289,6 @@ button{font-family:inherit;cursor:pointer}
     <li>Tik een cabinet om de bovenste module(s) op te pakken, tik een ander cabinet om ze erop te zetten.</li>
     <li>Het mag alleen op dezelfde kleur, of in een leeg cabinet.</li>
     <li>Elk cabinet één kleur = gerepareerd. Elk level bouwt je ledwall verder op.</li>
-    <li><b style="color:#E9B400">?</b> = dode pixels: je ziet pas welke kleur het is als hij bovenop ligt.</li>
     <li>Op een laptop: <b>Wall-modus</b> bouwt een echte mapping op je externe scherm.</li>
   </ul>
   <div class="menu" style="margin:14px auto 0"><button class="btn" id="hClose">BEGREPEN</button></div>

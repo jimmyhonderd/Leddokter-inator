@@ -3,7 +3,7 @@ import { initAudio, sfx, isMuted, setMuted } from './audio.js';
 import { Wall, EMOJIS, ROUTES, drawMapping, drawMappingPNG, pngWithMeta, parseTiles, buildTiles } from './wall.js';
 import { detectFromFile } from './detect.js';
 import { MappingBuilder } from './builder.js';
-import { Puzzle } from './puzzle.js';
+import { Bottles } from './bottles.js';
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -27,7 +27,8 @@ function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   active = id;
   if (id === 'home') hooks.home();
-  if (id === 'game') requestAnimationFrame(() => puzzle.resize());
+  if (id === 'game') requestAnimationFrame(() => puzzle.fit());
+  if (id !== 'game') clearInterval(gTimer);
   if (id === 'wallctl') hooks.ctl();
 }
 function syncSoundBtns() { const t = isMuted() ? '🔇' : '🔊'; ['bSound', 'gSound'].forEach(id => $(id) && ($(id).textContent = t)); }
@@ -103,52 +104,60 @@ if (IS_WALL) {
 // =====================================================================
 // HOOFD-APP (telefoon + laptop)
 // =====================================================================
-let puzzle, homeWall, homeCv, homeCtx, ctlWall, pvCtx;
+let puzzle, gT0 = 0, gTimer = 0, homeWall, homeCv, homeCtx, ctlWall, pvCtx;
 let level = store.get('level', 1);
 let maxLevel = store.get('max', 1);
 const WALL_C = 8, WALL_R = 4;
 
 if (!IS_WALL) {
   // ---------- puzzel
-  puzzle = new Puzzle($('cv'), {
-    on(ev, d) {
-      if (ev === 'change') {
-        $('gLvl').textContent = 'LEVEL ' + puzzle.level;
-        $('gMoves').textContent = puzzle.moves + (puzzle.moves === 1 ? ' ZET' : ' ZETTEN');
-        $('gUndo').disabled = !puzzle.history.length;
-        $('gExtra').disabled = puzzle.extraUsed;
-      }
-      if (ev === 'win') {
-        const earnedBefore = Math.min(WALL_C * WALL_R, level - 1);
-        if (d.level >= level) { level = d.level + 1; store.set('level', level); }
-        maxLevel = Math.max(maxLevel, level); store.set('max', maxLevel);
-        $('wMoves').textContent = d.moves; $('wLvl').textContent = d.level;
-        const earned = Math.min(WALL_C * WALL_R, level - 1);
-        $('wMsg').textContent = earned > earnedBefore
-          ? `Cabinet ${earned} van ${WALL_C * WALL_R} staat klaar voor je ledwall.` + (earned === WALL_C * WALL_R ? ' JE WALL IS COMPLEET!' : '')
-          : 'Je wall is compleet. De dokter blijft repareren.';
-        $('ovWin').classList.add('on');
-      }
+  const fmt = ms => { const t = Math.floor(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const tick = () => { if (!puzzle.over) $('gTime').textContent = fmt(performance.now() - gT0); };
+  puzzle = new Bottles($('bottles'), {
+    onChange(p) {
+      $('gLvl').textContent = p.cur;
+      $('gMoves').textContent = p.moves + (p.moves === 1 ? ' zet' : ' zetten');
+      $('gUndo').disabled = !p.hist.length;
+    },
+    onWin(p) {
+      clearInterval(gTimer);
+      const ms = performance.now() - gT0; $('gTime').textContent = fmt(ms);
+      const best = store.get('best', {}); const b = best[p.cur]; let bestTxt;
+      if (!b || ms < b) { best[p.cur] = ms; store.set('best', best); bestTxt = b ? 'NIEUW RECORD' : 'LEVEL ' + p.cur + ' GEFIXT'; } else bestTxt = 'BESTE ' + fmt(b);
+      const earnedBefore = Math.min(WALL_C * WALL_R, level - 1);
+      if (p.cur >= level) { level = p.cur + 1; store.set('level', level); }
+      maxLevel = Math.max(maxLevel, level); store.set('max', maxLevel);
+      const earned = Math.min(WALL_C * WALL_R, level - 1);
+      $('wTtl').textContent = ['GEREPAREERD', 'STRAK GEMAPT', 'GEEN DODE PIXEL', 'LED-GENIE', 'KABELS OPGEROLD'][p.cur % 5];
+      $('wTime').textContent = fmt(ms);
+      $('wBest').textContent = bestTxt + ' · ' + p.moves + ' ZETTEN';
+      $('wMsg').textContent = earned > earnedBefore
+        ? `Cabinet ${earned} van ${WALL_C * WALL_R} staat klaar voor je ledwall.` + (earned === WALL_C * WALL_R ? ' JE WALL IS COMPLEET!' : '')
+        : 'Opgelost. Op naar de volgende.';
+      setTimeout(() => $('ovWin').classList.add('on'), 600);
     }
   });
-  addEventListener('resize', () => { if (active === 'game') puzzle.resize(); if (active === 'home') sizeHome(); if (active === 'wallctl') sizePv(); });
+  window.__bt = puzzle;
+  function startLevel(L) {
+    $('ovWin').classList.remove('on'); show('game'); puzzle.start(L);
+    gT0 = performance.now(); clearInterval(gTimer); gTimer = setInterval(tick, 250); tick();
+  }
+  addEventListener('resize', () => { if (active === 'game') puzzle.fit(); if (active === 'home') sizeHome(); if (active === 'wallctl') sizePv(); });
 
-  $('bPlay').onclick = () => { initAudio(); puzzle.start(level); show('game'); };
-  $('gHome').onclick = () => $('ovMenu').classList.add('on');
+  $('bPlay').onclick = () => { initAudio(); startLevel(level); };
+  $('gHome').onclick = () => { clearInterval(gTimer); show('home'); };
   $('pResume').onclick = () => $('ovMenu').classList.remove('on');
   $('pHome').onclick = () => { $('ovMenu').classList.remove('on'); show('home'); };
   $('pLevels').onclick = () => { $('ovMenu').classList.remove('on'); openLevels(); };
   $('gUndo').onclick = () => puzzle.undo();
-  $('gRestart').onclick = () => puzzle.start(puzzle.level);
-  $('gExtra').onclick = () => puzzle.addExtra();
-  $('gHint').onclick = () => puzzle.hint();
-  $('wNext').onclick = () => { $('ovWin').classList.remove('on'); puzzle.start(level); };
+  $('gRestart').onclick = () => startLevel(puzzle.cur);
+  $('wNext').onclick = () => startLevel(puzzle.cur + 1);
   $('wHome').onclick = () => { $('ovWin').classList.remove('on'); show('home'); };
   $('bHelp').onclick = () => $('ovHelp').classList.add('on');
   $('hClose').onclick = () => $('ovHelp').classList.remove('on');
   $('lvClose').onclick = () => $('ovLevels').classList.remove('on');
   const toggleSound = () => { initAudio(); setMuted(!isMuted()); syncSoundBtns(); };
-  $('bSound').onclick = toggleSound; $('gSound').onclick = toggleSound;
+  $('bSound').onclick = toggleSound;
   syncSoundBtns();
   $('bWall').onclick = () => show('wallctl');
 
@@ -160,7 +169,7 @@ if (!IS_WALL) {
       b.className = 'ib'; b.style.width = '100%'; b.textContent = i;
       b.style.fontFamily = 'Anton,Impact,sans-serif'; b.style.fontSize = '18px';
       if (i > top) { b.disabled = true; } else if (i === top) b.style.borderColor = YEL;
-      b.onclick = () => { $('ovLevels').classList.remove('on'); puzzle.start(i); show('game'); };
+      b.onclick = () => { $('ovLevels').classList.remove('on'); startLevel(i); };
       g.appendChild(b);
     }
     $('ovLevels').classList.add('on');
@@ -520,8 +529,7 @@ if (!IS_WALL) {
   let last = performance.now();
   const loop = now => {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
-    if (active === 'game') { puzzle.update(dt); puzzle.draw(); }
-    else if (active === 'home' && homeCv.width) {
+    if (active === 'home' && homeCv.width) {
       const dpr = homeCv._dpr || 1, W = homeCv.width / dpr, H = homeCv.height / dpr;
       homeWall.update(dt);
       homeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
