@@ -2,7 +2,7 @@
 
 Repareer de ledwall. Een puzzelspel van **Leddokter** (Ledjockey) voor telefoon en laptop, met een wall-modus die een echte mapping op je externe scherm bouwt.
 
-**Spelen:** https://jimmyhonderd.github.io/Leddokter-inator/
+**Spelen:** https://spel.leddokter.nl/
 
 ## Puzzel
 - Elk cabinet zit vol LED-modules in de verkeerde kleur. Tik een cabinet om de bovenste module(s) op te pakken en tik een ander cabinet om ze erop te zetten. Dat mag alleen op dezelfde kleur of in een leeg cabinet.
