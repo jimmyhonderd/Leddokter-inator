@@ -270,8 +270,25 @@ if (!IS_WALL) {
       ctx.fillStyle = '#000';
       ctx.beginPath(); ctx.arc(x, y - s * 1.6, s * .55, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.ellipse(x, y, s, s * 1.1, 0, Math.PI, 0); ctx.fill();
-      if (rnd() < .18) { ctx.fillStyle = '#cfe6ff'; ctx.fillRect(x + s * .5, y - s * 2.4 + bob, s * .35, s * .55); }
-      if (rnd() < .12) { ctx.strokeStyle = '#000'; ctx.lineWidth = s * .3; ctx.beginPath(); ctx.moveTo(x - s * .4, y - s); ctx.lineTo(x - s * .7, y - s * 2.6 - bob); ctx.stroke(); }
+      const rPhone = rnd(), rArm = rnd();
+      if (rPhone < .18) {
+        // opgestoken arm met telefoon die filmt
+        const px = x + s * .75, py = y - s * 2.75 + bob;
+        const pw = s * .42, ph = s * .72;
+        const gl = ctx.createRadialGradient(px, py, 0, px, py, s * 1.3);
+        gl.addColorStop(0, 'rgba(190,220,255,.28)'); gl.addColorStop(1, 'rgba(190,220,255,0)');
+        ctx.fillStyle = gl; ctx.fillRect(px - s * 1.3, py - s * 1.3, s * 2.6, s * 2.6);
+        ctx.strokeStyle = '#000'; ctx.lineCap = 'round'; ctx.lineWidth = s * .3;
+        ctx.beginPath(); ctx.moveTo(x + s * .45, y - s * .9); ctx.lineTo(px, py + s * .35); ctx.stroke();
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect(px - pw / 2, py - ph / 2, pw, ph, s * .07); ctx.fill();
+        // scherm toont de wall: geel/oranje beeld
+        const sc = ctx.createLinearGradient(px, py - ph / 2, px, py + ph / 2);
+        sc.addColorStop(0, '#ffd34d'); sc.addColorStop(1, '#ff7a1a');
+        ctx.fillStyle = sc; ctx.fillRect(px - pw / 2 + s * .05, py - ph / 2 + s * .07, pw - s * .1, ph - s * .14);
+        ctx.fillStyle = '#ff2b2b'; ctx.beginPath(); ctx.arc(px + pw * .22, py - ph * .3, s * .04, 0, TAU); ctx.fill();
+      } else if (rArm < .14) {
+        ctx.strokeStyle = '#000'; ctx.lineCap = 'round'; ctx.lineWidth = s * .3; ctx.beginPath(); ctx.moveTo(x - s * .4, y - s); ctx.lineTo(x - s * .7, y - s * 2.6 - bob); ctx.stroke();
+      }
     }
   }
 
