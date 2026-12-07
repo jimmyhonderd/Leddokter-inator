@@ -20,22 +20,22 @@ function limb(ctx, ax, ay, a, e, l1, l2) {
 function poseArms(s) {
   const t = s.t || 0, ph = s.walk || 0;
   switch (s.pose) {
-    case 'walk': return [Math.sin(ph) * .55, -.35, -Math.sin(ph) * .6, -.3];
-    case 'carry': return [2.6, .35, -2.75, -.35];
-    case 'throw': { const p = clamp(s.poseT * 6, 0, 1); return [2.6 - p * .9, .35 - p * .3, -2.75 + p * 4.6, -.35 + p * .2]; }
-    case 'carryLadder': return [Math.sin(ph) * .4, -.3, 1.1, 1.6];
-    case 'spool': return [Math.sin(ph) * .3, -.3, .9, 1.0];
+    case 'walk': return [Math.sin(ph) * .55, .3 + Math.max(0, Math.sin(ph)) * .35, -Math.sin(ph) * .6, .3 + Math.max(0, -Math.sin(ph)) * .35];
+    case 'carry': return [2.6, .35, -2.75, .05];
+    case 'throw': { const p = clamp(s.poseT * 6, 0, 1); return [2.6 - p * .9, .35 - p * .3, -2.75 + p * 4.6, .05 + p * .1]; }
+    case 'carryLadder': return [Math.sin(ph) * .4, .3 + Math.max(0, Math.sin(ph)) * .3, 1.1, 1.6];
+    case 'spool': return [Math.sin(ph) * .3, .3 + Math.max(0, Math.sin(ph)) * .25, .9, 1.0];
     case 'work': return [.5, .9, 1.65 + Math.sin(t * 22) * .5, .45 + Math.sin(t * 22) * .3];
     case 'wipe': return [.7, 1.1, 1.95 + Math.sin(t * 11) * .35, .5 + Math.cos(t * 11) * .3];
     case 'spray': return [1.25, .6, 1.5, .35];
-    case 'cheer': return [2.5 + Math.sin(t * 12) * .2, .35, -2.6 - Math.sin(t * 12) * .2, -.35];
-    case 'climb': return [2.75 + Math.sin(ph) * .25, .2, -2.85 + Math.sin(ph) * .25, -.2];
+    case 'cheer': return [2.5 + Math.sin(t * 12) * .2, .35, -2.6 - Math.sin(t * 12) * .2, .05];
+    case 'climb': return [2.75 + Math.sin(ph) * .25, .2, -2.85 + Math.sin(ph) * .25, .05];
     case 'fist': return [.25, .5, 1.75 + Math.sin(t * 24) * .2, 1.25];
     case 'pull': { const p = clamp(s.poseT * 4, 0, 1); return [.3, .5, 1.9 - p * 1.0, .2]; }
     case 'point': return [.2, .4, 2.0, .05];
-    case 'thumb': return [.1, -.25, 1.25, 1.65];
-    case 'shrug': return [.9, 1.8, -.9, -1.8];
-    default: return [.1 + Math.sin(t * 1.6) * .03, -.12, -.06 - Math.sin(t * 1.6) * .03, .22];
+    case 'thumb': return [.1, .25, 1.25, 1.65];
+    case 'shrug': return [.25, 1.45, -.15, 1.65];
+    default: return [.1 + Math.sin(t * 1.6) * .03, .14, -.06 - Math.sin(t * 1.6) * .03, .22];
   }
 }
 
