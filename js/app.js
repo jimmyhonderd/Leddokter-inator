@@ -1,6 +1,7 @@
 import { YEL, TAU, clamp, mulberry32, FONT_IMPACT } from './util.js';
 import { initAudio, sfx, isMuted, setMuted } from './audio.js';
-import { Wall, EMOJIS, ROUTES, drawMapping, parseTiles, buildTiles, EXAMPLE_FREE } from './wall.js';
+import { Wall, EMOJIS, ROUTES, drawMapping, parseTiles, buildTiles } from './wall.js';
+import { detectFromFile } from './detect.js';
 import { Puzzle } from './puzzle.js';
 
 const $ = id => document.getElementById(id);
@@ -309,7 +310,23 @@ if (!IS_WALL) {
   document.querySelectorAll('#wallctl input, #wallctl select').forEach(el => el.addEventListener('change', () => { applyCtl(true); writeForm(); }));
   $('sTempo').addEventListener('input', () => { $('sTempoV').textContent = $('sTempo').value + '%'; });
   $('mApply').onclick = () => { applyCtl(true); writeForm(); toast(cfg.list.length + ' TEGELS INGELEZEN'); };
-  $('mExample').onclick = () => { $('mList').value = EXAMPLE_FREE; $('mOw').value = 3840; $('mOh').value = 2160; applyCtl(true); writeForm(); toast('NIGHTFLIGHT 4K GELADEN'); };
+  $('mPngIn').onclick = () => $('mPngFile').click();
+  $('mPngFile').onchange = async e => {
+    const file = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    const btn = $('mPngIn'); const old = btn.textContent; btn.textContent = 'BEZIG MET SCANNEN…'; btn.disabled = true;
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      const res = await detectFromFile(file);
+      if (!res.tiles.length) { toast('GEEN TEGELS GEVONDEN'); return; }
+      $('mMode').value = 'free';
+      $('mList').value = res.tiles.map(t => `${t.name}, ${t.x}, ${t.y}, ${t.w}, ${t.h}`).join('\n');
+      $('mOw').value = res.width; $('mOh').value = res.height;
+      applyCtl(true); writeForm();
+      toast(`${res.tiles.length} TEGELS GEVONDEN · ${res.width}×${res.height}`);
+    } catch (err) { toast('PNG KON NIET WORDEN GELEZEN'); }
+    finally { btn.textContent = old; btn.disabled = false; }
+  };
   $('mCenter').onclick = () => { readForm(); cfg.ox = Math.max(0, Math.round((cfg.outW - cfg.cols * cfg.cw) / 2)); cfg.oy = Math.max(0, Math.round((cfg.outH - cfg.rows * cfg.ch) / 2)); writeForm(); applyCtl(true); };
   $('mScreen').onclick = async () => {
     let w = Math.round(screen.width * devicePixelRatio), h = Math.round(screen.height * devicePixelRatio);

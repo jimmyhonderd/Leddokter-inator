@@ -150,10 +150,13 @@ button{font-family:inherit;cursor:pointer}
   <div class="wc">
     <div class="panel">
       <h3>MAPPING</h3>
+      <div class="pbtns" style="margin-bottom:6px"><button class="y" id="mPngIn">⬆ MAPPING-PNG INLEZEN</button></div>
+      <input type="file" id="mPngFile" accept="image/png,image/jpeg,image/webp" style="display:none">
+      <div class="small" style="margin:0 0 12px">Upload je mapping-testbeeld. Elke gekleurde tegel wordt herkend, met positie en maat. De uitgang wordt even groot als de PNG.</div>
       <div class="f"><label class="full">SOORT<select id="mMode"><option value="grid">Raster (gelijke cabinets)</option><option value="free">Vrije tegels (eigen lijst)</option></select></label></div>
       <div id="freeFields" style="display:none">
-        <div class="f"><label class="full">TEGELS — per regel: naam, x, y, breedte, hoogte<textarea id="mList" rows="9" spellcheck="false" style="background:#060607;border:1.5px solid var(--line);border-radius:9px;color:#fff;font-family:ui-monospace,Consolas,monospace;font-size:13px;padding:8px;width:100%;resize:vertical"></textarea></label></div>
-        <div class="pbtns" style="margin-bottom:10px"><button id="mExample">VOORBEELD: NIGHTFLIGHT 4K</button><button id="mApply" class="y">TOEPASSEN</button></div>
+        <div class="f"><label class="full">TEGELS — per regel: naam, x, y, breedte, hoogte (namen mag je aanpassen)<textarea id="mList" rows="9" spellcheck="false" style="background:#060607;border:1.5px solid var(--line);border-radius:9px;color:#fff;font-family:ui-monospace,Consolas,monospace;font-size:13px;padding:8px;width:100%;resize:vertical"></textarea></label></div>
+        <div class="pbtns" style="margin-bottom:10px"><button id="mApply" class="y">TOEPASSEN</button></div>
       </div>
       <div class="f" id="gridFields">
         <label>CABINETS BREED<input type="number" id="mCols" min="1" max="64" value="10"></label>

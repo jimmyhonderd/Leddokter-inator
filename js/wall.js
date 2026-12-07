@@ -81,23 +81,6 @@ export function parseTiles(text) {
   return out;
 }
 
-export const EXAMPLE_FREE = `Slice 2, 0, 568, 256, 1024
-Slice 7, 512, 568, 256, 1024
-Slice 1, 1024, 568, 1792, 1024
-Slice 5, 3072, 568, 256, 1024
-Slice 6, 3584, 568, 256, 1024
-bak1, 0, 1790, 987, 247
-t4, 987, 1721, 439, 110
-t3, 987, 1831, 439, 110
-t2, 987, 1941, 439, 110
-t1, 987, 2050, 439, 110
-bak2, 1426, 1790, 987, 247
-t8, 2414, 1721, 439, 110
-t7, 2414, 1831, 439, 110
-t6, 2414, 1941, 439, 110
-t5, 2414, 2050, 439, 110
-bak3, 2853, 1790, 987, 247`;
-
 // Tegels uit de config (raster of vrij)
 export function buildTiles(cfg) {
   let tiles = [], order = null, grid = cfg.mode !== 'free';
