@@ -158,6 +158,9 @@ button{font-family:inherit;cursor:pointer}
 @keyframes pour{0%{transform:translateY(-14px) rotate(0)}50%{transform:translateY(-22px) rotate(-14deg)}100%{transform:translateY(-14px) rotate(0)}}
 #ovWin .big{font-family:Anton,Impact,sans-serif;font-size:54px;color:#f2f0ea;line-height:1;font-variant-numeric:tabular-nums}
 #ovWin .sub{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:#8a877f;margin-bottom:6px}
+.spoutbox{border:1px solid rgba(233,180,0,.45);border-radius:8px;padding:10px 12px;margin-bottom:12px;background:rgba(233,180,0,.05)}
+.spoutbox .sprow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.spoutbox #spName{flex:1;min-width:140px;background:#0b0b0e;border:1px solid rgba(255,255,255,.18);color:#f2f0ea;border-radius:6px;padding:6px 9px;font:15px "Barlow Condensed",sans-serif}
 </style>
 </head>
 <body>
@@ -253,6 +256,11 @@ button{font-family:inherit;cursor:pointer}
     </div>
     <div class="panel">
       <h3>WALL</h3>
+      <div id="spoutBox" class="spoutbox" hidden>
+        <div class="sprow"><label class="chk" style="margin:0"><input type="checkbox" id="spOn"> <b>SPOUT-UITGANG</b> naar Resolume</label><input id="spName" value="Leddokter-inator" maxlength="60" title="Naam van de Spout-sender"></div>
+        <div class="small" id="spStat">Uit.</div>
+      </div>
+      <div id="spoutWeb" class="small" style="margin:-2px 0 10px">Spout naar Resolume? <a href="https://github.com/Jimmyhonderd/Leddokter-inator/releases/tag/desktop" target="_blank" rel="noopener" style="color:#E9B400">Download de Windows-app</a>.</div>
       <div class="pbtns" style="margin-bottom:10px">
         <button class="y" id="wOpen">🖥 OPEN WALL-VENSTER</button>
         <button class="y" id="wBuild">▶ BOUWEN!</button>

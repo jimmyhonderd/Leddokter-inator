@@ -92,6 +92,7 @@ if (IS_WALL) {
     const c = wall.cabAt(x, y); wall.fire('poep', c ? c.i : -1);
   });
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 'wallout'));
+  if (params.has('spout')) { hint.style.display = 'none'; keys.style.display = 'none'; document.body.style.cursor = 'none'; initAudio(); }
   let last = performance.now();
   const loop = now => {
     const dt = (now - last) / 1000; last = now;
@@ -333,6 +334,7 @@ if (!IS_WALL) {
     if (rebuildPreview && wasShow) ctlWall.completeNow();
     sizePv(); updateCalc();
     send({ t: 'cfg', cfg: { ...cfg }, opts: { ...opts } });
+    syncSpout();
   }
   document.querySelectorAll('#wallctl input, #wallctl select').forEach(el => el.addEventListener('change', () => { applyCtl(true); writeForm(); }));
   $('sTempo').addEventListener('input', () => { $('sTempoV').textContent = $('sTempo').value + '%'; });
@@ -410,6 +412,29 @@ if (!IS_WALL) {
     wallWin = window.open(location.pathname + '?wall=1', 'ldi_wall', feat);
     if (!wallWin) toast('POP-UP GEBLOKKEERD — STA POP-UPS TOE');
   };
+  // ---------- Spout-uitgang (alleen in de Windows-app)
+  const desk = window.ldiDesktop;
+  function syncSpout() {
+    if (!desk) return;
+    const sp = store.get('spout', { on: false, name: 'Leddokter-inator' });
+    sp.on = $('spOn').checked; sp.name = $('spName').value.trim() || 'Leddokter-inator';
+    store.set('spout', sp);
+    desk.spout({ on: sp.on, name: sp.name, w: cfg.outW, h: cfg.outH }).then(showSpout);
+  }
+  function showSpout(st) {
+    if (!st) return;
+    const el = $('spStat');
+    if (st.err) { el.innerHTML = `<b style="color:#ff5a4a">${st.err}</b>`; $('spOn').checked = false; return; }
+    if (!st.on) { el.textContent = 'Uit. Vink aan om de wall als Spout-bron naar Resolume te sturen.'; return; }
+    el.innerHTML = `<b style="color:#14ff3c">● LIVE</b> · sender <b>${st.name}</b> · ${st.size || st.w + '×' + st.h} · ${st.fps} fps` + (st.ok || !st.fps ? '' : ' · <b style="color:#ff5a4a">versturen mislukt</b>');
+  }
+  if (desk) {
+    $('spoutBox').hidden = false; $('spoutWeb').hidden = true;
+    const sp = store.get('spout', { on: false, name: 'Leddokter-inator' });
+    $('spOn').checked = !!sp.on; $('spName').value = sp.name || 'Leddokter-inator';
+    setInterval(() => { if (active === 'wallctl') desk.status().then(showSpout); }, 1000);
+    if (sp.on) setTimeout(syncSpout, 300);
+  }
   const cmd = m => {
     if (m.t === 'build') ctlWall.build();
     else if (m.t === 'done') ctlWall.completeNow();

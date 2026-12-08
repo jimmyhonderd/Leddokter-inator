@@ -1,0 +1,31 @@
+{
+  "name": "leddokter-inator-desktop",
+  "productName": "Leddokter-inator",
+  "version": "1.0.0",
+  "description": "Leddokter-inator met Spout-uitgang voor Resolume",
+  "author": "Leddokter",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "koffi": "^3.4.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "nl.leddokter.inator",
+    "productName": "Leddokter-inator",
+    "files": ["main.js", "preload.js", "web/**/*", "package.json"],
+    "extraResources": [{ "from": "native/ldispout.dll", "to": "ldispout.dll" }],
+    "asarUnpack": ["node_modules/koffi/**"],
+    "win": { "icon": "build/icon.ico", "target": ["portable", "nsis"] },
+    "portable": { "artifactName": "Leddokter-inator-${version}-portable.exe" },
+    "nsis": { "artifactName": "Leddokter-inator-${version}-setup.exe", "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "directories": { "output": "dist" }
+  }
+}

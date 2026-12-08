@@ -1,0 +1,51 @@
+name: Desktop-app (Windows + Spout)
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'js/**', 'index.html', 'icons/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Spout2 SDK ophalen
+        run: git clone --depth 1 https://github.com/leadedge/Spout2.git spout2
+      - name: Spout-DLL bouwen
+        run: |
+          cmake -S desktop/native -B build -A x64 -DSPOUT2_DIR="${{ github.workspace }}/spout2"
+          cmake --build build --config Release
+          Copy-Item build/Release/ldispout.dll desktop/native/ldispout.dll
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Webspel in de app zetten
+        run: |
+          New-Item -ItemType Directory -Force desktop/web | Out-Null
+          Copy-Item index.html, manifest.webmanifest desktop/web/
+          Copy-Item -Recurse js, icons desktop/web/
+      - name: App bouwen
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leddokter-inator-windows
+          path: desktop/dist/*.exe
+      - name: Release bijwerken
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop
+          name: Leddokter-inator voor Windows (met Spout)
+          body: |
+            Windows-app van de Leddokter-inator met **Spout-uitgang** voor Resolume.
+            - **portable.exe**: zonder installatie starten
+            - **setup.exe**: installeren met snelkoppeling
+            In de app: WALL-MODUS → vink *Spout-sender aan* → in Resolume: Sources → Spout → **Leddokter-inator**.
+          files: desktop/dist/*.exe
+          make_latest: true
