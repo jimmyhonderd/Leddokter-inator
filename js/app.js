@@ -243,11 +243,15 @@ if (!IS_WALL) {
         s.fillStyle = bg; s.beginPath(); s.moveTo(x - 6, 0); s.lineTo(x + 6, 0); s.lineTo(x + W * .08, H * .85); s.lineTo(x - W * .08, H * .85); s.fill();
       }
       // truss
-      const ty = cfg.oy - cfg.cw * .55, th = Math.max(10, cfg.cw * .32), tx0 = cfg.ox - cfg.cw * .8, tx1 = cfg.ox + cfg.cols * cfg.cw + cfg.cw * .8;
+      const ty = cfg.oy - cfg.cw * .55, th = Math.max(10, cfg.cw * .32);
+      // truss netjes symmetrisch: hele vakken, met eindstijlen aan beide kanten
+      const span = cfg.cols * cfg.cw + cfg.cw * 1.6, nSeg = Math.max(2, Math.round(span / th));
+      const tx0 = cfg.ox + cfg.cols * cfg.cw / 2 - nSeg * th / 2, tx1 = tx0 + nSeg * th;
       s.strokeStyle = '#8d929c'; s.lineWidth = Math.max(1.5, th * .12);
-      s.beginPath(); s.moveTo(tx0, ty); s.lineTo(tx1, ty); s.moveTo(tx0, ty + th); s.lineTo(tx1, ty + th); s.stroke();
+      s.beginPath(); s.moveTo(tx0, ty); s.lineTo(tx1, ty); s.moveTo(tx0, ty + th); s.lineTo(tx1, ty + th);
+      s.moveTo(tx0, ty); s.lineTo(tx0, ty + th); s.moveTo(tx1, ty); s.lineTo(tx1, ty + th); s.stroke();
       s.lineWidth = Math.max(1, th * .07); s.beginPath();
-      for (let x = tx0, k = 0; x < tx1; x += th, k++) { s.moveTo(x, k % 2 ? ty : ty + th); s.lineTo(x + th, k % 2 ? ty + th : ty); }
+      for (let k = 0; k < nSeg; k++) { const x = tx0 + k * th; s.moveTo(x, k % 2 ? ty : ty + th); s.lineTo(x + th, k % 2 ? ty + th : ty); }
       s.stroke();
       // kettingtakels
       s.strokeStyle = '#444'; s.lineWidth = Math.max(1, th * .08);
