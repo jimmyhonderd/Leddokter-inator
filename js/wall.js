@@ -246,26 +246,7 @@ export function drawMappingPNG(ctx, cfg, extra = {}) {
   const logo = extra.logo && extra.logo.naturalWidth ? extra.logo : null;
   const W = cfg.outW, H = cfg.outH;
   const { tiles } = buildTiles(cfg);
-  ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, W, H);
-  // printplaatsporen
-  const rnd = mulberry32(1234);
-  const sc = Math.max(W, H) / 1920;
-  ctx.lineWidth = Math.max(1, 1.4 * sc); ctx.strokeStyle = 'rgba(233,180,0,.10)'; ctx.fillStyle = 'rgba(233,180,0,.16)';
-  for (let k = 0; k < 70; k++) {
-    let x = rnd() * W, y = rnd() * H;
-    ctx.beginPath(); ctx.moveTo(x, y);
-    for (let s2 = 0; s2 < 4; s2++) {
-      const L = (60 + rnd() * 220) * sc;
-      if (rnd() < .5) x += (rnd() < .5 ? -1 : 1) * L; else y += (rnd() < .5 ? -1 : 1) * L;
-      const d = (rnd() - .5) * 60 * sc; x += d; y += Math.abs(d);
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 3.5 * sc, 0, TAU); ctx.fill();
-  }
-  // fijne puntjes-raster
-  ctx.fillStyle = 'rgba(255,255,255,.05)';
-  const gs = Math.round(32 * sc);
-  for (let y = gs / 2; y < H; y += gs) for (let x = gs / 2; x < W; x += gs) ctx.fillRect(x, y, Math.max(1, sc), Math.max(1, sc));
+  ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
   // tegels
   drawMapping(ctx, cfg, 0, 0);
   // brandingplaat op de grootste lege plek (of compact rechtsonder)
@@ -311,35 +292,73 @@ export function drawMappingPNG(ctx, cfg, extra = {}) {
     ctx.restore();
     return true;
   };
-  let placed = false;
-  if (E && E.w > 240 && E.h > 100) placed = plate(E.x + E.w * .06, E.y + E.h * .1, E.w * .88, E.h * .8);
-  const ws = Math.round(clamp(Math.max(W, H) * .011, 12, 48));   // maat van het watermerk
-  if (!placed) {
-    // compact merkje rechtsonder (boven het watermerk), over de tegels heen
-    const s = Math.round(Math.max(W, H) * .028), by = H - ws * 2.6;
-    ctx.save();
-    ctx.fillStyle = 'rgba(5,5,5,.85)'; rrect(ctx, W - s * 7.6, by - s * 1.9, s * 7.3, s * 1.6, s * .3); ctx.fill();
-    if (logo) {
-      const r = Math.min(s * 4.6 / logo.naturalWidth, s * 1.2 / logo.naturalHeight);
-      ctx.drawImage(logo, W - s * 7.4, by - s * 1.1 - logo.naturalHeight * r / 2, logo.naturalWidth * r, logo.naturalHeight * r);
-    } else {
-      drawBrandMark(ctx, W - s * 7.4, by - s * 1.75, s * 1.3);
-      ctx.fillStyle = YEL; ctx.font = `${s * .8}px ${FONT_IMPACT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-      ctx.fillText('LEDDOKTER', W - s * 5.9, by - s * 1.15);
+  // alles (plaat + watermerk) binnen de LED: grootste rechthoek die volledig uit tegels bestaat
+  const R = largestLedRect(tiles);
+  let ws = Math.round(clamp(Math.max(W, H) * .011, 12, 48));
+  if (R) {
+    const m = Math.max(2, Math.min(R.w, R.h) * .04);
+    const ix = R.x + m, iy = R.y + m, iw = R.w - m * 2, ih = R.h - m * 2;
+    // watermerk rechtsonder in die rechthoek, zo nodig kleiner
+    ws = Math.max(5, Math.min(ws, iw / 8.2, ih / 2.6));
+    const wmH = ws * 1.7 + ws * .6;
+    // plaat erboven / ernaast, zo groot als past (mag heel klein)
+    const ph = ih - wmH;
+    if (ph > 20) {
+      // niet groter dan nodig: tegelnummers moeten zichtbaar blijven
+      const bw = Math.min(iw, Math.max(R.w * .38, 200)), bh = Math.min(ph, Math.max(R.h * .34, 84));
+      const u = Math.min(bw / 10, bh / 4.2);
+      if (u >= 3) plate(ix + (iw - bw) / 2, iy + (ph - bh) * .03, bw, bh); // bovenin, weg van het tegelmidden
     }
-    ctx.fillStyle = '#fff'; ctx.font = `600 ${s * .38}px ${FONT_UI}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${W}×${H}`, W - s * .5, by - s * 1.15);
-    ctx.restore();
+    drawWatermarkAt(ctx, ix + iw, iy + ih, ws);
   }
-  drawWatermark(ctx, W, H, ws);
+  // alles wat geen LED is: 100% zwart
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = '#fff'; ctx.beginPath(); for (const t of tiles) ctx.rect(t.x, t.y, t.w, t.h); ctx.fill();
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+// Grootste as-uitgelijnde rechthoek die helemaal binnen de tegels valt
+export function largestLedRect(tiles) {
+  if (!tiles.length) return null;
+  const xs = [...new Set(tiles.flatMap(t => [t.x, t.x + t.w]))].sort((a, b) => a - b);
+  const ys = [...new Set(tiles.flatMap(t => [t.y, t.y + t.h]))].sort((a, b) => a - b);
+  const nx = xs.length - 1, ny = ys.length - 1;
+  const cov = Array.from({ length: ny }, () => new Uint8Array(nx));
+  for (const t of tiles) {
+    const x0 = xs.indexOf(t.x), x1 = xs.indexOf(t.x + t.w), y0 = ys.indexOf(t.y), y1 = ys.indexOf(t.y + t.h);
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) cov[j][i] = 1;
+  }
+  // per cel: hoogte omhoog in pixels; dan voor elk paar kolommen breedste span (n is klein)
+  let best = null, bestA = 0;
+  const hgt = new Float64Array(nx);
+  for (let j = 0; j < ny; j++) {
+    const ch = ys[j + 1] - ys[j];
+    for (let i = 0; i < nx; i++) hgt[i] = cov[j][i] ? hgt[i] + ch : 0;
+    for (let i = 0; i < nx; i++) {
+      let h = Infinity;
+      for (let k = i; k < nx && hgt[k] > 0; k++) {
+        h = Math.min(h, hgt[k]);
+        const w = xs[k + 1] - xs[i];
+        // liefst breed-ish: lichte straf voor extreme verhoudingen
+        const ar = w / h, sc = w * h * (ar > 6 ? 6 / ar : ar < .4 ? ar / .4 : 1);
+        if (sc > bestA) { bestA = sc; best = { x: xs[i], y: ys[j + 1] - h, w, h }; }
+      }
+    }
+  }
+  return best;
 }
 
 // Altijd aanwezig: klein leddokter.nl-watermerk rechtsonder
-export function drawWatermark(ctx, W, H, s) {
+export function drawWatermark(ctx, W, H, s) { drawWatermarkAt(ctx, W - s * .6, H - s * .6, s); }
+// watermerk met rechteronderhoek op (rx, ry)
+export function drawWatermarkAt(ctx, rx, ry, s) {
   ctx.save();
   ctx.font = `600 ${s}px ${FONT_UI}`;
   const tw = ctx.measureText('leddokter.nl').width;
-  const bw = tw + s * 2.6, bh = s * 1.7, x = W - bw - s * .6, y = H - bh - s * .6;
+  const bw = tw + s * 2.6, bh = s * 1.7, x = rx - bw, y = ry - bh;
   ctx.fillStyle = 'rgba(5,5,5,.78)'; rrect(ctx, x, y, bw, bh, bh * .3); ctx.fill();
   ctx.strokeStyle = 'rgba(233,180,0,.45)'; ctx.lineWidth = Math.max(1, s * .06); ctx.stroke();
   drawBrandMark(ctx, x + s * .35, y + s * .3, s * 1.1);
