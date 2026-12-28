@@ -35,8 +35,9 @@ export const CURSES = {
 
 CURSES.ladder = ['LADDER ERBIJ...', 'WIE HEEFT DE LADDER?!', 'HOOGTEVREES, KOLERE...'];
 CURSES.help = ['AANGEVEN!', 'KOM OP, AANGEVEN DIE HANDEL!', 'SCHIET OP, IK STA HIER NIET VOOR DE LOL!', 'GEEF DAT DING NOU!'];
-CURSES.crew = ['ALSJEBLIEFT BAAS.', 'ZWAAR HÈ, DIT DING!', 'PAS OP JE RUG!', 'KOMT IE!', 'JA JA, RUSTIG!'];
-CURSES.done2 = ['ZO. DE WALL STAAT.', 'KLAAR! WIE BETAALT DE PIZZA?', 'STRAK GEBOUWD. ZOALS ALTIJD.'];
+CURSES.crew = ['ALSJEBLIEFT BAAS.', 'ZWAAR HÈ, DIT DING!', 'PAS OP JE RUG!', 'KOMT IE!', 'JA JA, RUSTIG!', 'NIET IN M\'N HAAR!', 'STA IK ER GOED OP?', 'DIT TILT ZICHZELF NIET, SCHAT.'];
+CURSES.assist = ['LEKKER BEZIG, DOK!', 'WEER EENTJE GENEZEN!', 'VOLGENDE PATIËNT!', 'IK HOU DE LADDER WEL VAST.', 'GOED ZO, SCHAT!'];
+CURSES.done2 =['ZO. DE WALL STAAT.', 'KLAAR! WIE BETAALT DE PIZZA?', 'STRAK GEBOUWD. ZOALS ALTIJD.'];
 
 export const ROUTES = {
   'bl-h': 'Linksonder, slang horizontaal',
@@ -732,9 +733,20 @@ export class Wall {
     this.say(pick(CURSES[type] || CURSES.poep), 1.6, true);
     d.mood = Math.min(1, d.mood + .2);
     const standX = cx - this.docH * .2;
+    // Staan er meer reparaties te wachten, dan loopt de assistent alvast mee en blijft ze bij de dokter.
+    const hp = this.helper;
+    if (this.repairQueue.length >= 1) hp.follow = true;
+    if (hp.follow) {
+      if (!this.onScreen(hp)) hp.x = this.sideFor(cx);
+      const lo = this.docH * .2, hi = this.cfg.outW - this.docH * .2;
+      let hx = standX - this.docH * .55;
+      if (hx < lo) hx = standX + this.docH * .65;
+      hp.pose = null; hp.target = clamp(hx, lo, hi);
+    }
     if (feetY !== null) { yield* this.ensureLadder(standX, feetY); yield* this.climb(feetY); }
     else yield* this.walkTo(standX);
     d.facing = 1;
+    if (hp.follow && hp.target === null) hp.facing = d.x >= hp.x ? 1 : -1;
     if (kind === 'clean' || kind === 'beer') {
       d.tool = 'cloth'; d.pose = 'wipe';
       let wt = 0;
@@ -761,8 +773,17 @@ export class Wall {
     this.snd('complete');
     d.tool = null; d.pose = 'thumb';
     this.say(pick(CURSES.done), 1.4);
-    yield .8;
+    const juicht = hp.follow && hp.target === null;
+    if (juicht) { hp.facing = d.x >= hp.x ? 1 : -1; hp.pose = 'cheer'; hp.poseT = 0; }
+    yield .45;
+    if (juicht && Math.random() < .5) this.say(pick(CURSES.assist), 1.2, false, hp);
+    yield .35;
     d.pose = null;
+    if (hp.follow) {
+      hp.pose = null;
+      // laatste reparatie gedaan: de assistent loopt weer het beeld uit
+      if (!this.repairQueue.length) { hp.follow = false; hp.target = this.sideFor(hp.x); }
+    }
     d.mood = Math.max(0, d.mood - .3);
   }
 
@@ -1137,6 +1158,8 @@ export class Wall {
     }
     for (const p of this.particles) this.drawParticle(ctx, p);
 
+    // Tekstwolken: eerst voor iedereen de plek bepalen, dan overlap wegwerken, dan pas tekenen.
+    const wolken = [];
     for (const a of actors) {
       if (!a.speech || !this.onScreen(a)) continue;
       const sp = a.speech;
@@ -1145,7 +1168,9 @@ export class Wall {
       let size = this.o.mini ? clamp(this.docH * .1, 11, outH * .045) : clamp(this.docH * .17, 12, outH * .06);
       const extra = typeof a.carry === 'number' ? this.cabs[a.carry].h : 0;
       const ax = a.x, ay = a.y - this.docH * 1.0 - extra;
-      if (this.o.mini) { drawBubble(ctx, ax, ay, sp.text, size, sp.angry, al, pop, [0, 0, outW, outH]); continue; }
+      const w = { a, sp, al, pop, size, tx: ax, ty: ay, tailX: ax, B: [0, 0, outW, outH], strict: false };
+      wolken.push(w);
+      if (this.o.mini) continue;
       // op een echte ledwall is zwart = geen beeld: de wolk moet binnen een LED-vlak vallen
       const bb = bubbleBox(ctx, sp.text, size, sp.angry);
       const R = this.bubbleRegion(ax, ay, bb);
@@ -1162,10 +1187,54 @@ export class Wall {
           tx = a.x + side * (this.docH * .32 + ew / 2);
           ty = (R[1] + R[3]) / 2 + bh / 2 + size * .9;
         }
-        drawBubble(ctx, tx, ty, sp.text, size, sp.angry, al, pop, R, true);
-      } else drawBubble(ctx, ax, ay, sp.text, size, sp.angry, al, pop, [0, 0, outW, outH]);
+        w.size = size; w.tx = w.tailX = tx; w.ty = ty; w.B = R; w.strict = true;
+      }
+    }
+    // actors = [assistent, dokter]: praten ze tegelijk, dan wijkt de wolk van de assistent uit
+    if (wolken.length === 2) this.ontwijk(ctx, wolken[0], wolken[1]);
+    for (let i = wolken.length - 1; i >= 0; i--) {
+      const w = wolken[i];
+      drawBubble(ctx, w.tx, w.ty, w.sp.text, w.size, w.sp.angry, w.al, w.pop, w.B, w.strict, w.tailX);
     }
     ctx.restore();
+  }
+
+  // Het vlak dat een tekstwolk inneemt, zoals drawBubble hem neerzet (inclusief punten en staartje).
+  wolkVlak(ctx, w) {
+    const { bw, bh, ew, eh } = bubbleBox(ctx, w.sp.text, w.size, w.sp.angry), B = w.B, s = w.size;
+    let cx, cy;
+    if (w.strict) {
+      const offY = w.sp.angry ? 0 : -s * .35;
+      cx = ew >= B[2] - B[0] ? (B[0] + B[2]) / 2 : clamp(w.tx, B[0] + ew / 2, B[2] - ew / 2);
+      cy = eh >= B[3] - B[1] ? (B[1] + B[3]) / 2 + offY : clamp(w.ty - s * .9 - bh / 2, B[1] + eh / 2 + offY, B[3] - eh / 2 + offY);
+    } else {
+      cx = clamp(w.tx - bw / 2, B[0] + 4, B[2] - bw - 4) + bw / 2;
+      cy = Math.max(w.ty - bh - s * .9, B[1] + 4) + bh / 2;
+    }
+    const t = w.sp.angry ? cy - eh / 2 : cy - bh / 2 - 2;
+    return { l: cx - ew / 2, r: cx + ew / 2, t, b: t + eh };
+  }
+
+  // Twee wolken die elkaar raken uit elkaar zetten, zo dat elke wolk aan de kant van zijn eigen
+  // spreker blijft: eerst de ene opzij, anders de andere opzij, anders boven elkaar; past dat
+  // nergens, dan hetzelfde met kleinere letters.
+  ontwijk(ctx, w, vast) {
+    const raakt = (p, q, g) => p.l < q.r + g && p.r > q.l - g && p.t < q.b + g && p.b > q.t - g;
+    if (!raakt(this.wolkVlak(ctx, w), this.wolkVlak(ctx, vast), 0)) return;
+    // wolk m verplaatsen ten opzichte van de stilstaande wolk o; lukt het niet, dan terugzetten
+    const probeer = (m, o, hoe, f) => {
+      const oud = [m.tx, m.ty, m.size, m.tailX], v = this.wolkVlak(ctx, o);
+      const size = Math.max(8, m.size * f), bb = bubbleBox(ctx, m.sp.text, size, m.sp.angry), gap = size * .35;
+      if (hoe === 'boven') m.ty = m.sp.angry ? v.t - gap + size * .9 + bb.bh / 2 - bb.eh / 2 : v.t - gap + size * .15 - 2;
+      else m.tx = hoe < 0 ? v.l - gap - bb.ew / 2 : v.r + gap + bb.ew / 2;
+      m.size = size; m.tailX = m.a.x;
+      if (!raakt(this.wolkVlak(ctx, m), v, size * .15)) return true;
+      [m.tx, m.ty, m.size, m.tailX] = oud; return false;
+    };
+    const kant = w.a.x <= vast.a.x ? -1 : 1;
+    for (const f of [1, .8, .62]) {
+      if (probeer(w, vast, kant, f) || probeer(vast, w, -kant, f) || probeer(w, vast, 'boven', f) || probeer(vast, w, 'boven', f)) return;
+    }
   }
 
   drawCabContent(ctx, c, alpha) {
